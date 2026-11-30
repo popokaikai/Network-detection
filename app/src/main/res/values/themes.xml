@@ -65,6 +65,23 @@
         <item name="android:textColor">?attr/colorPrimary</item>
     </style>
 
+    <!--
+        主页「连通性测试」里的一排胶囊按钮。
+        尺寸全写在样式里，布局文件只留 id 与文字，避免六个按钮各写一遍；
+        圆角给到 999dp 就是全圆，MaterialButton 会按高度自动收口成胶囊。
+    -->
+    <style name="QuickChip" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="cornerRadius">999dp</item>
+    </style>
+
     <!-- 设置页「外观」里的单选项：左边留白小一点，点整行都能选中 -->
     <style name="AppearanceRadio">
         <item name="android:layout_width">match_parent</item>

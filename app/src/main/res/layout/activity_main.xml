@@ -22,7 +22,7 @@
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            app:subtitle="连接测试 · 网络检测 · 连通性诊断"
+            app:subtitle="网络检测 · 连通性诊断"
             app:title="@string/app_name"
             app:titleTextAppearance="?attr/textAppearanceTitleLarge" />
 
@@ -40,9 +40,9 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="14dp"
-                android:paddingTop="4dp">
+                android:paddingTop="2dp">
 
-                <!-- ============ 网络状态 ============ -->
+                <!-- ============ 概览：状态一句话 + 关键信息 ============ -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/GlassCard"
                     android:layout_width="match_parent"
@@ -52,7 +52,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:padding="18dp">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -61,12 +61,13 @@
                             android:orientation="horizontal">
 
                             <TextView
-                                android:id="@+id/tvType"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="正在检测…"
-                                android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+                                android:letterSpacing="0.06"
+                                android:text="当前网络"
+                                android:textAppearance="?attr/textAppearanceLabelMedium"
+                                android:textColor="?attr/colorOnSurfaceVariant" />
 
                             <TextView
                                 android:id="@+id/tvBadge"
@@ -82,41 +83,64 @@
                         </LinearLayout>
 
                         <TextView
+                            android:id="@+id/tvType"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:letterSpacing="-0.02"
+                            android:text="正在检测…"
+                            android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                            android:textStyle="bold" />
+
+                        <TextView
                             android:id="@+id/tvSubtitle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
+                            android:layout_marginTop="2dp"
                             android:text="正在读取网络信息…"
                             android:textAppearance="?attr/textAppearanceBodyMedium"
                             android:textColor="?attr/colorOnSurfaceVariant" />
 
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:layout_marginTop="12dp"
-                            android:background="?attr/colorOutlineVariant" />
-
+                        <!-- 明细放进下沉面板，与上方标题拉开层次 -->
                         <TextView
                             android:id="@+id/tvDetails"
                             style="@style/LogText"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginTop="14dp"
+                            android:background="@drawable/bg_log"
+                            android:padding="12dp"
                             android:text="—" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="12dp"
                             android:orientation="horizontal">
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRefresh"
-                                style="?attr/materialButtonOutlinedStyle"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="刷新状态" />
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:text="刷新"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnNetDetail"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:text="网络详情"
+                                android:textSize="13sp" />
 
                             <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnWifiManager"
@@ -125,26 +149,12 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="8dp"
                                 android:layout_weight="1"
-                                android:text="WiFi 管理" />
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:minWidth="0dp"
+                                android:text="WiFi 管理"
+                                android:textSize="13sp" />
                         </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnNetDetail"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="网络详情（IP · 网关 · DNS）"
-                            android:textSize="13sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnEnhance"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="网络增强模块（从 GitHub 获取）"
-                            android:textSize="13sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -153,7 +163,7 @@
                     style="@style/GlassCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp">
+                    android:layout_marginTop="14dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -230,7 +240,7 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- ============ 测试按钮 ============ -->
+                <!-- ============ 连通性测试 ============ -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/GlassCard"
                     android:layout_width="match_parent"
@@ -241,99 +251,83 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:padding="14dp">
+                        android:paddingVertical="14dp">
 
                         <TextView
                             style="@style/SectionLabel"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:paddingHorizontal="14dp"
                             android:text="连通性测试" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnFull"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginHorizontal="14dp"
+                            android:layout_marginTop="8dp"
                             android:text="一键全面检测" />
 
-                        <LinearLayout
+                        <!-- 单项检测收进一排胶囊，避免六行按钮把页面拉长 -->
+                        <HorizontalScrollView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:orientation="horizontal">
+                            android:layout_marginTop="10dp"
+                            android:clipToPadding="false"
+                            android:paddingHorizontal="14dp"
+                            android:scrollbars="none">
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnPing"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
+                            <LinearLayout
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="Ping 延迟" />
+                                android:orientation="horizontal">
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnDns"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:text="DNS 解析" />
-                        </LinearLayout>
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnPing"
+                                    style="@style/QuickChip"
+                                    android:text="Ping 延迟" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:orientation="horizontal">
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnDns"
+                                    style="@style/QuickChip"
+                                    android:layout_marginStart="8dp"
+                                    android:text="DNS 解析" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnHttp"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="HTTP 响应" />
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnHttp"
+                                    style="@style/QuickChip"
+                                    android:layout_marginStart="8dp"
+                                    android:text="HTTP 响应" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnTcp"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:text="TCP 端口" />
-                        </LinearLayout>
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnTcp"
+                                    style="@style/QuickChip"
+                                    android:layout_marginStart="8dp"
+                                    android:text="TCP 端口" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:orientation="horizontal">
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnSpeed"
+                                    style="@style/QuickChip"
+                                    android:layout_marginStart="8dp"
+                                    android:text="下载测速" />
 
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnSpeed"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="下载测速" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnGateway"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:text="网关探测" />
-                        </LinearLayout>
+                                <com.google.android.material.button.MaterialButton
+                                    android:id="@+id/btnGateway"
+                                    style="@style/QuickChip"
+                                    android:layout_marginStart="8dp"
+                                    android:text="网关探测" />
+                            </LinearLayout>
+                        </HorizontalScrollView>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnStop"
                             style="@style/Widget.Material3.Button.TextButton"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="14dp"
                             android:layout_marginTop="2dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
                             android:text="停止当前检测"
                             android:textColor="@color/state_bad"
                             android:visibility="gone" />
@@ -342,9 +336,60 @@
                             android:id="@+id/progress"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="14dp"
                             android:layout_marginTop="10dp"
                             android:indeterminate="true"
                             android:visibility="gone" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ============ 增强模块入口（整行可点） ============ -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/GlassCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="16dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="10dp"
+                        android:paddingBottom="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="网络增强模块"
+                                android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="从 GitHub 获取扩展能力"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="?attr/colorOnSurfaceVariant" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnEnhance"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minWidth="0dp"
+                            android:text="进入"
+                            android:textSize="13sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -401,7 +446,7 @@
                         <ScrollView
                             android:id="@+id/logScroll"
                             android:layout_width="match_parent"
-                            android:layout_height="320dp"
+                            android:layout_height="300dp"
                             android:layout_marginTop="4dp"
                             android:background="@drawable/bg_log"
                             android:padding="10dp">
