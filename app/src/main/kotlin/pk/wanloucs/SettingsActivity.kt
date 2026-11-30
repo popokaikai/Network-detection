@@ -1,20 +1,26 @@
 package pk.wanloucs
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import pk.wanloucs.databinding.ActivitySettingsBinding
 import pk.wanloucs.net.ApkDownloader
 import pk.wanloucs.net.BoostPrefs
+import pk.wanloucs.net.DeviceLogin
 import pk.wanloucs.net.DownloadProgress
 import pk.wanloucs.net.GitHubAuth
 import pk.wanloucs.net.MockLocation
@@ -60,6 +66,12 @@ class SettingsActivity : BaseActivity() {
 
     /** 正在验证 GitHub 令牌的标记，挡住连点。 */
     private var githubBusy = false
+
+    /** 正在进行的登录协程（含 Device Flow 的轮询）；换号或退登时取消。 */
+    private var loginJob: Job? = null
+
+    /** 授权码对话框；登录成功或失败时一并关掉，不让它孤零零留在屏幕上。 */
+    private var deviceDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -241,49 +253,25 @@ class SettingsActivity : BaseActivity() {
     }
 
     /**
-     * GitHub 登录（令牌方式）。
+     * GitHub 登录（OAuth Device Flow）。
      *
-     * 流程只有一句话：把令牌发给 api.github.com 验一次身份，通过就把令牌存进应用私有
-     * SharedPreferences 并把输入框里的明文擦掉。失败不做任何保存。
+     * 主路径四步：填 Client ID → 要设备码 → 把 8 位授权码摊在界面上（可复制、可直接跳浏览器）
+     * → 轮询等用户确认。全程没有 WebView、没有回调 scheme、没有 client_secret，
+     * 用到的只是一个**公开**的 Client ID，所以硬编码或让用户填都不违反「不放密钥」。
+     *
+     * 备用路径是手动贴令牌：没注册 OAuth App 的人照样能用，逻辑没变，验一次就存。
+     * 两条路最后都落到 [GitHubAuth.save]，界面上看不出区别。
      */
     private fun setupGithub() {
-        b.btnGithubLogin.setOnClickListener {
-            if (githubBusy) return@setOnClickListener
-            val token = b.etGithubToken.text.toString().trim()
-            if (token.isEmpty()) {
-                b.tvGithubState.text = "先把令牌贴进来再点登录。"
-                return@setOnClickListener
-            }
+        b.etGithubClientId.setText(GitHubAuth.clientId(this))
 
-            githubBusy = true
-            b.btnGithubLogin.isEnabled = false
-            b.tvGithubState.text = "正在向 GitHub 验证令牌…"
-
-            lifecycleScope.launch {
-                var ok = false
-                try {
-                    val account = GitHubAuth.verify(token)
-                    if (isFinishing || isDestroyed) return@launch
-                    GitHubAuth.save(this@SettingsActivity, token, account)
-                    // 存好就清掉输入框，屏幕上不留明文令牌
-                    b.etGithubToken.setText("")
-                    ok = true
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (isFinishing || isDestroyed) return@launch
-                    b.tvGithubState.text = "登录失败：${e.message ?: "未知错误"}"
-                } finally {
-                    githubBusy = false
-                    if (!isFinishing && !isDestroyed) {
-                        b.btnGithubLogin.isEnabled = true
-                        if (ok) renderGithubState()
-                    }
-                }
-            }
-        }
+        b.btnGithubLogin.setOnClickListener { startDeviceLogin() }
+        b.btnGithubTokenLogin.setOnClickListener { loginWithToken() }
 
         b.btnGithubLogout.setOnClickListener {
+            loginJob?.cancel()
+            loginJob = null
+            dismissDeviceDialog()
             GitHubAuth.logout(this)
             b.etGithubToken.setText("")
             renderGithubState()
@@ -292,20 +280,174 @@ class SettingsActivity : BaseActivity() {
         renderGithubState()
     }
 
+    /**
+     * Device Flow 主路径。
+     *
+     * 授权码不靠用户「记住这串码再切出去」：拿到就先写进状态行，再弹一个带
+     * 「复制」和「打开浏览器」的对话框。轮询在后台协程里走，用户确认后自动完成。
+     */
+    private fun startDeviceLogin() {
+        if (githubBusy) return
+
+        val clientId = b.etGithubClientId.text.toString().trim()
+        if (clientId.isEmpty()) {
+            b.tvGithubState.text = "先填 OAuth App 的 Client ID（公开值，不是密钥）。"
+            return
+        }
+
+        githubBusy = true
+        b.btnGithubLogin.isEnabled = false
+        b.btnGithubTokenLogin.isEnabled = false
+        b.tvGithubState.text = "正在向 GitHub 申请授权码…"
+
+        loginJob = lifecycleScope.launch {
+            var ok = false
+            try {
+                val start = GitHubAuth.startDeviceLogin(clientId)
+                if (isFinishing || isDestroyed) return@launch
+
+                // 拿到码才记 Client ID：填错的不该被记住
+                GitHubAuth.saveClientId(this@SettingsActivity, clientId)
+
+                b.tvGithubState.text =
+                    "在浏览器打开 ${start.verifyUrl} ，输入授权码 ${start.userCode}（等待确认…）"
+                showDeviceCodeDialog(start)
+
+                val token = GitHubAuth.awaitToken(clientId, start)
+                if (isFinishing || isDestroyed) return@launch
+
+                b.tvGithubState.text = "授权完成，正在确认身份…"
+                val account = GitHubAuth.verify(token)
+                if (isFinishing || isDestroyed) return@launch
+
+                GitHubAuth.save(this@SettingsActivity, token, account)
+                dismissDeviceDialog()
+                ok = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isFinishing || isDestroyed) return@launch
+                dismissDeviceDialog()
+                b.tvGithubState.text = "登录失败：${e.message ?: "未知错误"}"
+            } finally {
+                loginJob = null
+                githubBusy = false
+                if (!isFinishing && !isDestroyed) {
+                    b.btnGithubLogin.isEnabled = true
+                    b.btnGithubTokenLogin.isEnabled = true
+                    if (ok) renderGithubState()
+                }
+            }
+        }
+    }
+
+    /** 备用路径：手动贴令牌。验证通过才保存，失败不留痕。 */
+    private fun loginWithToken() {
+        if (githubBusy) return
+
+        val token = b.etGithubToken.text.toString().trim()
+        if (token.isEmpty()) {
+            b.tvGithubState.text = "先把令牌贴进来再点登录。"
+            return
+        }
+
+        githubBusy = true
+        b.btnGithubLogin.isEnabled = false
+        b.btnGithubTokenLogin.isEnabled = false
+        b.tvGithubState.text = "正在向 GitHub 验证令牌…"
+
+        loginJob = lifecycleScope.launch {
+            var ok = false
+            try {
+                val account = GitHubAuth.verify(token)
+                if (isFinishing || isDestroyed) return@launch
+                GitHubAuth.save(this@SettingsActivity, token, account)
+                // 存好就清掉输入框，屏幕上不留明文令牌
+                b.etGithubToken.setText("")
+                ok = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isFinishing || isDestroyed) return@launch
+                b.tvGithubState.text = "登录失败：${e.message ?: "未知错误"}"
+            } finally {
+                loginJob = null
+                githubBusy = false
+                if (!isFinishing && !isDestroyed) {
+                    b.btnGithubLogin.isEnabled = true
+                    b.btnGithubTokenLogin.isEnabled = true
+                    if (ok) renderGithubState()
+                }
+            }
+        }
+    }
+
+    /** 把授权码摆到眼前：能复制、能一键跳输码页，不用来回切应用手抄。 */
+    private fun showDeviceCodeDialog(start: DeviceLogin) {
+        dismissDeviceDialog()
+        val minutes = (start.expiresInSec / 60).coerceAtLeast(1)
+        deviceDialog = MaterialAlertDialogBuilder(this)
+            .setTitle("输入授权码 ${start.userCode}")
+            .setMessage(
+                "1. 打开 ${start.verifyUrl}\n" +
+                    "2. 输入授权码：${start.userCode}\n" +
+                    "3. 点 Continue 并确认授权\n\n" +
+                    "码 $minutes 分钟内有效。确认后这里会自动完成登录，不用再切回来点任何按钮。"
+            )
+            .setPositiveButton("复制授权码") { _, _ -> copyToClipboard(start.userCode) }
+            .setNeutralButton("打开浏览器") { _, _ -> openUrl(start.verifyUrl) }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun dismissDeviceDialog() {
+        try {
+            deviceDialog?.dismiss()
+        } catch (e: Exception) {
+            // 已经关掉了，忽略
+        }
+        deviceDialog = null
+    }
+
+    private fun copyToClipboard(text: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (cm == null) {
+            b.tvGithubState.text = "取不到剪贴板，手动抄一下：$text"
+            return
+        }
+        cm.setPrimaryClip(ClipData.newPlainText("GitHub 授权码", text))
+        Toast.makeText(this, "授权码已复制", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            b.tvGithubState.text = "这台设备没有可用浏览器，请手动打开 $url 并输入授权码。"
+        }
+    }
+
     private fun renderGithubState() {
+        // 授权进行中时，状态那一行是「授权码 / 等待确认」，onResume 回来不能把它盖掉
+        val keepStatusLine = githubBusy
+
         if (GitHubAuth.isLoggedIn(this)) {
             val login = GitHubAuth.savedLogin(this) ?: "未知账号"
             val name = GitHubAuth.savedName(this)
-            b.tvGithubState.text =
-                if (name.isNullOrBlank()) "已登录：@$login" else "已登录：$name (@$login)"
+            if (!keepStatusLine) {
+                b.tvGithubState.text =
+                    if (name.isNullOrBlank()) "已登录：@$login" else "已登录：$name (@$login)"
+            }
             b.btnGithubLogin.text = "重新登录"
             b.btnGithubLogout.visibility = View.VISIBLE
             b.etGithubToken.hint = "已保存令牌，粘贴新令牌可覆盖"
         } else {
-            b.tvGithubState.text = "未登录"
-            b.btnGithubLogin.text = "登录"
+            if (!keepStatusLine) {
+                b.tvGithubState.text = "未登录"
+            }
+            b.btnGithubLogin.text = "用 GitHub 授权登录"
             b.btnGithubLogout.visibility = View.GONE
-            b.etGithubToken.hint = "ghp_… 或 github_pat_…"
+            b.etGithubToken.hint = "备用：粘贴 ghp_… 令牌"
         }
     }
 

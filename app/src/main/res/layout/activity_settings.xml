@@ -352,7 +352,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:lineSpacingMultiplier="1.25"
-                            android:text="走访问令牌（PAT）而不是网页授权：OAuth 的 client_secret 一旦放进 APK 就等于公开，本项目不放任何密钥。你在 GitHub → Settings → Developer settings → Personal access tokens 生成一个细粒度令牌贴进来即可，只需读权限。令牌只存本机私有目录，仅用于验证身份时向 api.github.com 发一次请求，不会上传到任何地方。"
+                            android:text="走 OAuth 的 Device Flow：App 向 GitHub 要一个 8 位授权码，你在浏览器里输入确认就行，全程没有 client_secret，也不内嵌任何网页。需要先注册一个 OAuth App（GitHub → Settings → Developer settings → OAuth Apps，勾上 Enable Device Flow），把它的 Client ID 填在下面 —— Client ID 是公开值，不是密钥。没有 OAuth App 时，也可以直接贴一个个人访问令牌。令牌只存本机私有目录，仅用于向 api.github.com 验证一次身份，不会上传到任何地方。"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:textSize="11.5sp" />
 
@@ -367,12 +367,13 @@
                             tools:text="未登录" />
 
                         <EditText
-                            android:id="@+id/etGithubToken"
+                            android:id="@+id/etGithubClientId"
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
                             android:layout_marginTop="8dp"
                             android:background="@drawable/bg_log"
-                            android:hint="ghp_… 或 github_pat_…"
+                            android:fontFamily="monospace"
+                            android:hint="OAuth App 的 Client ID（公开值）"
                             android:importantForAutofill="no"
                             android:inputType="textVisiblePassword"
                             android:maxLines="1"
@@ -387,7 +388,31 @@
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
                             android:layout_marginTop="8dp"
-                            android:text="登录"
+                            android:text="用 GitHub 授权登录"
+                            android:textSize="13sp" />
+
+                        <EditText
+                            android:id="@+id/etGithubToken"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_log"
+                            android:hint="备用：粘贴 ghp_… 令牌"
+                            android:importantForAutofill="no"
+                            android:inputType="textVisiblePassword"
+                            android:maxLines="1"
+                            android:paddingHorizontal="10dp"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textColorHint="?attr/colorOnSurfaceVariant"
+                            android:textSize="12.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGithubTokenLogin"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:text="用令牌登录"
                             android:textSize="13sp" />
 
                         <com.google.android.material.button.MaterialButton

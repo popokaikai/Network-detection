@@ -3,6 +3,7 @@ package pk.wanloucs
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +19,7 @@ import pk.wanloucs.net.GithubSource
 import pk.wanloucs.net.ModuleKind
 import pk.wanloucs.net.ModuleSource
 import pk.wanloucs.net.ModuleStore
+import pk.wanloucs.net.OfficialCatalog
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -26,12 +28,17 @@ import java.util.Locale
 /**
  * 网络增强模块页。
  *
- * 列表里的东西有三个来源，混在一张表里显示，靠中间的来源标签区分：
+ * 列表里的东西有四个来源，混在一张表里显示，靠中间的来源标签区分：
  *
- *  1. **推荐** —— 打包在 assets 里的三个小样例，不联网就能装，用来确认整条链路是通的；
- *  2. **清单** —— 用户自己填的 GitHub 清单拉下来的；
- *  3. **本机** —— 扫磁盘扫到的文件。清单换了、删了、填错了，本地已下载的模块
+ *  1. **推荐** —— 打包在 assets 里的八个小样例，不联网就能装，用来确认整条链路是通的；
+ *  2. **目录** —— App 自己从官方索引（[OfficialCatalog.INDEX_URL]）拉的，进来就能搜、能装，
+ *     不需要用户知道任何地址；
+ *  3. **清单** —— 用户自己填的 GitHub 清单拉下来的（和目录同时存在，同 id 以用户的为准）；
+ *  4. **本机** —— 扫磁盘扫到的文件。清单换了、删了、填错了，本地已下载的模块
  *     仍然看得见，不会凭空消失。
+ *
+ * 搜索只过滤**已经在内存里的表**，不会因为你在搜索框里打字就多发请求 —— 输入即过滤，
+ * 没有等待、没有抖动。要换一批内容就点「同步目录」。
  *
  * 不管哪个来源，落盘前都要过同一道关：算 SHA-256，和声明的值比对，不一致就丢。
  * 能下载什么在 [GithubSource] 里已经定死，这里不存在"从任意网址装东西"的能力。
@@ -44,6 +51,9 @@ class EnhanceActivity : BaseActivity() {
 
     /** 内置推荐（assets）。 */
     private var builtin: List<EnhanceModule> = emptyList()
+
+    /** 官方索引拉到的模块（联网，可缓存）。 */
+    private var official: List<EnhanceModule> = emptyList()
 
     /** 远程清单拉到的。 */
     private var remote: List<EnhanceModule> = emptyList()
@@ -60,6 +70,12 @@ class EnhanceActivity : BaseActivity() {
     /** 正在拉清单或安装，用来挡住连点。 */
     private var busy = false
 
+    /** 正在同步官方目录。 */
+    private var catalogBusy = false
+
+    /** 搜索框里的关键词（已去首尾空格、已转小写）。 */
+    private var query = ""
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         b = ActivityEnhanceBinding.inflate(layoutInflater)
@@ -70,12 +86,24 @@ class EnhanceActivity : BaseActivity() {
         b.tvSecurity.text = SECURITY_TEXT
         b.etManifestUrl.setText(savedUrl())
         b.tvListEmpty.text = EMPTY_NO_MANIFEST
+        b.tvCatalogState.text = EMPTY_CATALOG
 
         b.btnSaveUrl.setOnClickListener { saveUrl(announce = true) }
         b.btnFetch.setOnClickListener { fetchManifest() }
+        b.btnCatalog.setOnClickListener { syncCatalog(manual = true) }
+
+        // 输入即过滤：只在内存里筛，不发请求
+        b.etSearch.doAfterTextChanged { editable ->
+            val next = editable?.toString()?.trim()?.lowercase(Locale.US).orEmpty()
+            if (next != query) {
+                query = next
+                renderList()
+            }
+        }
 
         renderList()
         loadBuiltin()
+        loadCachedCatalog()
         loadCachedManifest()
     }
 
@@ -83,19 +111,26 @@ class EnhanceActivity : BaseActivity() {
         super.onStop()
         // 离开页面时把"正在忙"放掉，回来还能接着点
         busy = false
+        catalogBusy = false
     }
 
     // ------------------------------------------------------------ 合并成一张表
 
     /**
-     * 三个来源合成一个列表。
+     * 四个来源合成一个列表，再按搜索词过滤。
      *
      * 去重顺序有意为之：内置先占位，远程同 id 覆盖内容但保留位置，
      * 这样用户配了自己的源之后，位置不会突然跳来跳去。
+     *
+     * 过滤发生在合并之后，所以搜索能看到所有来源的条目；
+     * 关键词只跟已经在内存里的字段比，不会因为打字就多发一个请求。
      */
     private fun entries(): List<EnhanceModule> {
         val merged = LinkedHashMap<String, EnhanceModule>()
         for (m in builtin) merged[m.id] = m
+        // 官方索引排在内置之后、用户清单之前：同 id 时保留内置那份，
+        // 因为内置的字节就在安装包里，不需要联网也能装；覆盖掉等于白白把离线能力丢了
+        for (m in official) merged.putIfAbsent(m.id, m)
         for (m in remote) merged[m.id] = m
         val out = ArrayList<EnhanceModule>(merged.values)
         for (l in local) {
@@ -115,7 +150,18 @@ class EnhanceActivity : BaseActivity() {
                 )
             )
         }
-        return out
+        if (query.isEmpty()) return out
+        // 关键词比四个字段：id 方便按名字找，kind.label 方便"只看 DNS"
+        return out.filter { m -> matches(m) }
+    }
+
+    /** 这条在不在当前搜索词下。字段全是内存里的，纯字符串比较。 */
+    private fun matches(m: EnhanceModule): Boolean {
+        if (query.isEmpty()) return true
+        return m.id.lowercase(Locale.US).contains(query) ||
+            m.name.lowercase(Locale.US).contains(query) ||
+            m.summary.lowercase(Locale.US).contains(query) ||
+            m.kind.label.lowercase(Locale.US).contains(query)
     }
 
     // ------------------------------------------------------------ 地址
@@ -146,6 +192,112 @@ class EnhanceActivity : BaseActivity() {
             reloadLocal()
         }
     }
+
+    // ------------------------------------------------------------ 官方目录
+
+    /**
+     * 拉官方索引。
+     *
+     * 和"拉取清单"是同一条链路：[GithubSource.fetchText] 会先过域名白名单，
+     * [EnhanceParser.parseManifest] 会逐条丢掉没有 sha256 的条目，
+     * 缓存也照抄清单那套。区别只有地址是内置的、用户改不了。
+     *
+     * [manual] 为 true 表示用户自己点的按钮：这时无论缓存有没有都重新联网，
+     * 并且用 Toast 告诉结果；自动调用则拉失败就安静地留着缓存，不打扰人。
+     */
+    private fun syncCatalog(manual: Boolean) {
+        if (catalogBusy) return
+        catalogBusy = true
+        b.btnCatalog.isEnabled = false
+        b.tvCatalogState.text = if (manual) "正在同步官方目录…" else "正在后台同步官方目录…"
+
+        lifecycleScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                try {
+                    val text = GithubSource.fetchText(
+                        OfficialCatalog.INDEX_URL,
+                        EnhanceParser.MAX_MANIFEST_BYTES
+                    )
+                    writeCatalogCache(text)
+                    FetchOutcome(EnhanceParser.parseCatalog(text), null)
+                } catch (e: Exception) {
+                    FetchOutcome(null, reasonOf(e))
+                }
+            }
+
+            catalogBusy = false
+            if (isFinishing || isDestroyed) return@launch
+            b.btnCatalog.isEnabled = true
+
+            val list = outcome.modules
+            if (list == null) {
+                // 自动同步失败不喊人：离线打开 App 是常态，缓存还在就照样能用
+                b.tvCatalogState.text = "官方目录同步失败：${outcome.error}"
+                if (manual) {
+                    Toast.makeText(
+                        this@EnhanceActivity,
+                        "同步失败：${outcome.error}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return@launch
+            }
+
+            official = list
+            b.tvCatalogState.text = if (list.isEmpty()) {
+                "官方目录读到了，但没有一条通过校验。"
+            } else {
+                "官方目录 ${list.size} 个模块。"
+            }
+            if (manual) {
+                Toast.makeText(this@EnhanceActivity, "官方目录已更新", Toast.LENGTH_SHORT).show()
+            }
+            reloadLocal()
+        }
+    }
+
+    /** 上次同步的官方目录存本地，断网进来也有东西可搜。 */
+    private fun loadCachedCatalog() {
+        val f = catalogCacheFile()
+        if (!f.isFile) {
+            // 头一次装、还没有缓存：悄悄去拉一次，失败了也不弹东西
+            syncCatalog(manual = false)
+            return
+        }
+
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                try {
+                    if (f.length() > EnhanceParser.MAX_MANIFEST_BYTES) "" else f.readText()
+                } catch (e: Exception) {
+                    ""
+                }
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (text.isBlank()) return@launch
+            if (official.isNotEmpty()) return@launch
+
+            val list = EnhanceParser.parseCatalog(text)
+            if (list.isNotEmpty()) {
+                official = list
+                b.tvCatalogState.text = "已载入上次同步的官方目录（${list.size} 个模块）。"
+            }
+            reloadLocal()
+            // 缓存读完了再决定要不要联网：有缓存就不急着在弱网下多等一次
+            if (list.isEmpty()) syncCatalog(manual = false)
+        }
+    }
+
+    private fun writeCatalogCache(text: String) {
+        try {
+            catalogCacheFile().writeText(text)
+        } catch (e: Exception) {
+            // 缓存写不进去不影响本次使用
+        }
+    }
+
+    /** 同样以 `_` 开头，不与任何合法模块 id 撞名。 */
+    private fun catalogCacheFile(): File = File(ModuleStore.dir(this), CATALOG_CACHE_NAME)
 
     // ------------------------------------------------------------ 远程清单
 
@@ -254,7 +406,7 @@ class EnhanceActivity : BaseActivity() {
      * 都放 IO 线程：每个模块最多 512 KB，几十个模块全在主线程读会卡一下。
      */
     private fun reloadLocal() {
-        val snapshot = builtin + remote
+        val snapshot = builtin + official + remote
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 val scanned = ModuleStore.scan(this@EnhanceActivity)
@@ -279,6 +431,12 @@ class EnhanceActivity : BaseActivity() {
 
         val list = entries()
         if (list.isEmpty()) {
+            // 空的原因有两种：真没东西，或者搜索词一个都没对上——别让人以为是加载失败
+            b.tvListEmpty.text = if (query.isEmpty()) {
+                EMPTY_NO_MANIFEST
+            } else {
+                "没有匹配「$query」的模块。换个关键词，或者清空搜索框。"
+            }
             b.tvListEmpty.visibility = View.VISIBLE
             return
         }
@@ -352,10 +510,12 @@ class EnhanceActivity : BaseActivity() {
         lifecycleScope.launch {
             val error: String? = withContext(Dispatchers.IO) {
                 try {
-                    // 字节从哪来，取决于来源：assets / GitHub / 本地文件
+                    // 字节从哪来，取决于来源：assets / GitHub（目录和清单都一样）/ 本地文件
                     val bytes: ByteArray? = when (m.source) {
                         ModuleSource.BUILTIN -> BuiltinCatalog.readModule(this@EnhanceActivity, m.id)
+                        ModuleSource.CATALOG,
                         ModuleSource.REMOTE -> GithubSource.fetchBytes(m.url, EnhanceParser.MAX_MODULE_BYTES)
+
                         ModuleSource.LOCAL -> ModuleStore.readBytes(this@EnhanceActivity, m.id)
                     }
                     when {
@@ -560,8 +720,13 @@ class EnhanceActivity : BaseActivity() {
         /** 以 `_` 开头，永远不可能是一个合法模块 id，因此不会和模块文件重名。 */
         private const val CACHE_NAME = "_manifest.json"
 
+        /** 官方目录缓存，同样以 `_` 开头，不会撞合法 id。 */
+        private const val CATALOG_CACHE_NAME = "_catalog.json"
+
         private const val EMPTY_NO_MANIFEST =
             "还没有模块。「推荐」是安装包自带的，正常应该在这里；也可以在上面填一个清单地址再拉取。"
+
+        private const val EMPTY_CATALOG = "官方目录尚未同步。点上面的按钮可以联网更新。"
 
         /** 两句话说清边界就行，长篇大论没人看。 */
         private const val SECURITY_TEXT =

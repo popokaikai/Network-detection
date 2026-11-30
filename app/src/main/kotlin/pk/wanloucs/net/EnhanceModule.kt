@@ -17,9 +17,10 @@ enum class ModuleKind(val label: String) {
     UNKNOWN("未知类型")
 }
 
-/** 模块从哪来。列表里用这三个字区分，用户一眼能看出这条靠不靠得住。 */
+/** 模块从哪来。列表里用这几个字区分，用户一眼能看出这条靠不靠得住。 */
 enum class ModuleSource(val label: String) {
     BUILTIN("推荐"),
+    CATALOG("目录"),
     REMOTE("清单"),
     LOCAL("本机")
 }
@@ -73,7 +74,17 @@ object EnhanceParser {
      *  - sha256 缺失或不合法 → 丢（没有哈希就无法校验，宁可不下载）
      *  - url 不是 https、或不是 GitHub 域名 → 丢（内置清单允许不写 url，见 [parseBuiltin]）
      */
-    fun parseManifest(json: String): List<EnhanceModule> = parse(json, fromAsset = false)
+    fun parseManifest(json: String): List<EnhanceModule> =
+        parse(json, fromAsset = false, source = ModuleSource.REMOTE)
+
+    /**
+     * 解析**官方目录**索引（App 内置的那个地址）。
+     *
+     * 规则和远程清单完全一样，只是来源标签记成 [ModuleSource.CATALOG]，
+     * 列表里一眼能看出这条是「官方目录」来的还是用户自己贴的清单。
+     */
+    fun parseCatalog(json: String): List<EnhanceModule> =
+        parse(json, fromAsset = false, source = ModuleSource.CATALOG)
 
     /**
      * 解析**内置**清单（打包在 assets 里，不需要联网）。
@@ -82,9 +93,10 @@ object EnhanceParser {
      * 内置模块的字节直接从 assets 按 id 读，不需要下载。反过来也成立：
      * 内置清单同样必须带 sha256，没哈希照样丢弃，一样要过校验才能用。
      */
-    fun parseBuiltin(json: String): List<EnhanceModule> = parse(json, fromAsset = true)
+    fun parseBuiltin(json: String): List<EnhanceModule> =
+        parse(json, fromAsset = true, source = ModuleSource.BUILTIN)
 
-    private fun parse(json: String, fromAsset: Boolean): List<EnhanceModule> {
+    private fun parse(json: String, fromAsset: Boolean, source: ModuleSource): List<EnhanceModule> {
         val root = try {
             JSONObject(json)
         } catch (e: Exception) {
@@ -128,7 +140,7 @@ object EnhanceParser {
                     url = url,
                     sha256 = sha,
                     declaredSize = o.optLong("size", 0L),
-                    source = if (fromAsset) ModuleSource.BUILTIN else ModuleSource.REMOTE
+                    source = source
                 )
             )
         }
@@ -359,4 +371,33 @@ object BuiltinCatalog {
     } catch (e: Exception) {
         null
     }
+}
+
+/**
+ * 官方模块目录（联网索引）。
+ *
+ * 解决的问题：以前要在这一页装点什么，得自己找到一份清单地址粘进来 —— 太难了。
+ * 现在 App 会去拉一份**官方索引**，里面列出所有可装模块，进来就能搜、能装。
+ *
+ * 索引的格式和普通清单**完全一样**（就是 `manifest.json`），所以解析、校验、下载、
+ * 哈希比对全都复用既有链路，一个口子都没新开：
+ *
+ *  - 索引地址只能是我们自己仓库里的 raw 链接，照样过 [GithubSource] 白名单；
+ *  - 索引里每条都必须带 `sha256`，没有哈希的条目在解析阶段就被丢掉了；
+ *  - 模块本体下载回来仍然是"算哈希 → 对上才落盘"。
+ *
+ * 为什么不在客户端直接调 GitHub Search API 搜仓库里的 `manifest.json`：
+ * 那样搜出来的结果没有哈希保证，也没人为内容负责，与本项目「没有哈希宁可不下载」
+ * 的原则直接冲突。索引文件是我们自己维护的，改一条就得连带更新哈希，责任清晰。
+ */
+object OfficialCatalog {
+
+    /**
+     * 官方索引地址。
+     *
+     * 指向本仓库 `docs/enhance/index.json`（raw）。这是唯一内置的联网来源，
+     * 用户自己填的清单仍然可以覆盖/并存。
+     */
+    const val INDEX_URL =
+        "https://raw.githubusercontent.com/popokaikai/Network-detection/main/docs/enhance/index.json"
 }

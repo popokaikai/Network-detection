@@ -40,6 +40,24 @@
 
 单条不合格只丢那一条，不会让整份清单失效。
 
+## 官方目录（index.json）
+
+App 里「同步官方目录」按钮读的是这个文件，地址写死在代码里（`net/EnhanceModule.kt` 的 `OfficialCatalog.INDEX_URL`）：
+
+```
+https://raw.githubusercontent.com/popokaikai/Network-detection/main/docs/enhance/index.json
+```
+
+格式和上面的 `manifest.json` **完全一样**，一条规则都没多加。区别只在于：
+
+- 地址是内置的，用户不用知道也不用填，进页面就能搜、能装；
+- 它必须写 `url`，因为这里的模块不是从安装包里读的；
+- 每条 `url` 现在指回 `app/src/main/assets/enhance/<id>.json`——也就是内置模块的**同一份字节**，避免同一份内容在仓库里存两处、改一处忘另一处。
+
+所以改内置模块的正确顺序是：改 `assets/enhance/<id>.json` → 重算哈希 → 同时更新 `assets/enhance/manifest.json` 和本目录的 `index.json`。两个文件的 `sha256` 必须一致，否则 App 会在安装阶段提示「哈希不匹配，已丢弃」。
+
+`docs/enhance/` 下几个早期样例文件（`dns-common.json`、`ping-common.json` 等）只是文档示例，不参与同步；**真正会被下载的是 `index.json` 里写明的地址**。
+
 ## 模块内容
 
 - `kind: dns` → 读 `servers[]`，每项 `{ "name", "ip", "doh" }`
