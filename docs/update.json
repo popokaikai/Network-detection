@@ -1,6 +1,6 @@
 {
-  "versionName": "0.0.2",
-  "versionCode": 2,
-  "downloadUrl": "https://example.com/wanloucs-0.0.2.apk",
-  "notes": "演示用的更新清单。正式发布时把这三个值改成真实内容。"
+  "versionName": "0.0.1",
+  "versionCode": 1,
+  "downloadUrl": "",
+  "notes": "首个公开版本"
 }

@@ -309,7 +309,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             android:lineSpacingMultiplier="1.2"
-                            android:text="更新清单地址（可以不填）。填一个能直接 GET 的 https JSON 地址，里面只放版本号；只有你点「检查更新」时才请求一次。"
+                            android:text="更新源（可以不填）。不填就走内置两条线路：先 Gitee、不通再 GitHub，上次成功的那条下次优先；填了自定义 https 地址，就只走你这一条、不再回退。"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:textSize="11.5sp" />
 

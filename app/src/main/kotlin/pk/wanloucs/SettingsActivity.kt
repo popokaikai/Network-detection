@@ -157,8 +157,10 @@ class SettingsActivity : BaseActivity() {
 
                 is UpdateResult.UpToDate -> {
                     b.btnCheckUpdate.text = getString(R.string.update_button)
+                    // 带上「这条结果是从哪条线路查到的」，出问题时不用猜网络
                     b.tvUpdateStatus.text =
-                        getString(R.string.update_latest, result.latestVersion)
+                        getString(R.string.update_latest, result.latestVersion) +
+                            getString(R.string.update_via, result.via)
                 }
 
                 is UpdateResult.Available -> {
@@ -171,6 +173,7 @@ class SettingsActivity : BaseActivity() {
                     b.tvUpdateStatus.text = buildString {
                         append(getString(R.string.update_available, result.latestVersion))
                         if (result.notes.isNotBlank()) append("：").append(result.notes)
+                        append(getString(R.string.update_via, result.via))
                         if (result.downloadUrl == null) {
                             append(getString(R.string.update_no_url))
                         }
