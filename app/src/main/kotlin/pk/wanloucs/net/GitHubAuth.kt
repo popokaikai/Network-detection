@@ -7,10 +7,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
+import java.net.ConnectException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Locale
@@ -134,8 +136,23 @@ object GitHubAuth {
 
     private const val USER_AGENT = "wanloucs-app"
 
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 15_000
+    /**
+     * 超时给得比较宽：github.com 在国内是间歇性连不通的，20 秒通常能等到它通。
+     *
+     * 10 秒/15 秒那套在国内实测会出现「浏览器里能开、应用里超时」的随机失败。
+     */
+    private const val CONNECT_TIMEOUT_MS = 20_000
+    private const val READ_TIMEOUT_MS = 25_000
+
+    /**
+     * 连接阶段失败的重试次数。
+     *
+     * 只重试「还没连上」的情况 —— 那时请求根本没发出去，重试是安全的；
+     * 一旦已经发出去、卡在读响应上，就不重试了（授权码可能已经被服务端消费，
+     * 再发一次只会拿到 `bad_verification_code`，反而更难解释）。
+     */
+    private const val RETRY_ATTEMPTS = 3
+    private const val RETRY_DELAY_MS = 800L
 
     /** PKCE 规定 verifier 长度 43–128；state 32 位足够抗猜。 */
     private const val VERIFIER_LEN = 64
@@ -345,6 +362,19 @@ object GitHubAuth {
             throw IOException("看起来不像 GitHub 令牌，通常以 ghp_ 或 gho_ 开头")
         }
 
+        return try {
+            withRetry { fetchAccount(token) }
+        } catch (e: SocketTimeoutException) {
+            throw IOException(timeoutHint(e))
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** [verify] 的单次尝试；重试由 [withRetry] 负责。 */
+    private fun fetchAccount(token: String): GitHubAccount {
         var conn: HttpsURLConnection? = null
         try {
             val c = (URL(API_USER).openConnection() as HttpsURLConnection).apply {
@@ -375,17 +405,11 @@ object GitHubAuth {
             val json = JSONObject(body)
             val login = json.optString("login").trim()
             if (login.isBlank()) throw IOException("GitHub 返回的账号信息里没有用户名")
-            GitHubAccount(
+            return GitHubAccount(
                 login = login,
                 name = json.optString("name").trim(),
                 publicRepos = json.optInt("public_repos", 0)
             )
-        } catch (e: SocketTimeoutException) {
-            throw IOException("连接 GitHub 超时，检查一下网络")
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException(e.message ?: e.javaClass.simpleName)
         } finally {
             try {
                 conn?.disconnect()
@@ -412,8 +436,68 @@ object GitHubAuth {
 
     private fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
 
+    /**
+     * 把一次网络请求包上重试。
+     *
+     * 只对**连接阶段**的失败重试：那时请求还没发出去，重发不会产生副作用。
+     * 已经发出去、卡在读响应上的，不重试 —— 授权码可能已被服务端消费，
+     * 再发一次只会收到 `bad_verification_code`，把真实原因盖掉。
+     */
+    private fun <T> withRetry(block: () -> T): T {
+        var attempt = 1
+        while (true) {
+            try {
+                return block()
+            } catch (e: IOException) {
+                if (attempt >= RETRY_ATTEMPTS || !isConnectFailure(e)) throw e
+                try {
+                    Thread.sleep(RETRY_DELAY_MS * attempt)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
+                }
+                attempt++
+            }
+        }
+    }
+
+    /**
+     * 这次失败是不是「压根没连上」。
+     *
+     * `HttpsURLConnection` 两种情况都抛 [SocketTimeoutException]，只能靠 message 区分：
+     * 连接阶段是 `failed to connect to github.com/… after 20000ms`，
+     * 读响应阶段是 `Read timed out`。
+     */
+    private fun isConnectFailure(e: IOException): Boolean {
+        if (e is ConnectException || e is UnknownHostException) return true
+        if (e !is SocketTimeoutException) return false
+        val message = e.message.orEmpty().lowercase(Locale.ROOT)
+        return message.contains("connect")
+    }
+
+    /** 超时的时候要能说出到底是哪一段超时，否则用户只会看到「检查网络」然后没办法。 */
+    private fun timeoutHint(e: SocketTimeoutException): String =
+        if (isConnectFailure(e)) {
+            "连不上 GitHub（试了 $RETRY_ATTEMPTS 次都没建立连接），请确认网络能访问 github.com"
+        } else {
+            "GitHub 响应超时，稍后再试一次"
+        }
+
     /** POST 一个表单，返回响应体文本（GitHub 在 `Accept: application/json` 下回 JSON）。 */
     private fun postForm(rawUrl: String, fields: Map<String, String>): String {
+        return try {
+            withRetry { postOnce(rawUrl, fields) }
+        } catch (e: SocketTimeoutException) {
+            throw IOException(timeoutHint(e))
+        } catch (e: IOException) {
+            throw e
+        } catch (e: Exception) {
+            throw IOException(e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** [postForm] 的单次尝试；重试由 [withRetry] 负责。 */
+    private fun postOnce(rawUrl: String, fields: Map<String, String>): String {
         val payload = fields.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
         }.toByteArray(Charsets.UTF_8)
@@ -441,12 +525,6 @@ object GitHubAuth {
             val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299 && text.isBlank()) throw IOException("GitHub 返回 HTTP $code")
             return text
-        } catch (e: SocketTimeoutException) {
-            throw IOException("连接 GitHub 超时，检查一下网络")
-        } catch (e: IOException) {
-            throw e
-        } catch (e: Exception) {
-            throw IOException(e.message ?: e.javaClass.simpleName)
         } finally {
             try {
                 conn?.disconnect()

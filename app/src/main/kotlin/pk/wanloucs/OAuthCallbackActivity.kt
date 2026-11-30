@@ -24,7 +24,7 @@ import pk.wanloucs.net.GitHubAuth
  * ## 一条回调用三件事做完
  *
  * 1. [GitHubAuth.takeCallback] 校验 `state`，把结果分成「有授权码 / 用户拒绝 / 不可信」；
- * 2. [GitHubAuth.exchangeToken] 用授权码 + `code_verifier` 换访问令牌（不带 client_secret）；
+ * 2. [GitHubAuth.exchangeToken] 用授权码 + `code_verifier` 换访问令牌；
  * 3. [GitHubAuth.verify] 确认令牌有效后落盘，然后回到设置页。
  *
  * 校验失败或用户拒绝都不会留在本页：统一弹一句原因再跳回设置页，用户不必
@@ -68,6 +68,7 @@ class OAuthCallbackActivity : AppCompatActivity() {
     private fun exchange(code: String) {
         val clientId = GitHubAuth.clientId(this)
         if (clientId.isEmpty()) {
+            GitHubAuth.clearPending(this)
             leave(getString(R.string.github_client_missing))
             return
         }
@@ -82,6 +83,9 @@ class OAuthCallbackActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // 失败时一定要把这次没走完的参数清掉：设置页的 onResume 靠
+                // `hasPending` 判断要不要解除「正在等待授权…」，不清就会一直卡在那。
+                GitHubAuth.clearPending(this@OAuthCallbackActivity)
                 leave(getString(R.string.github_login_failed, e.message ?: "未知错误"))
             }
         }
