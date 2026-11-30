@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 只暴露应用私有的 update/ 目录，用于把下载好的 APK 交给系统安装器。
+     路径必须和 ApkDownloader 里 getExternalFilesDir(null)/update/ 对得上。 -->
+<paths>
+    <external-files-path
+        name="update"
+        path="update/" />
+</paths>

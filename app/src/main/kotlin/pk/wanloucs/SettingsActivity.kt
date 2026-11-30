@@ -4,19 +4,26 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.Toast
+import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import pk.wanloucs.databinding.ActivitySettingsBinding
+import pk.wanloucs.net.ApkDownloader
+import pk.wanloucs.net.DownloadProgress
 import pk.wanloucs.net.UpdateChecker
 import pk.wanloucs.net.UpdateResult
+import java.io.File
 
 /**
  * 设置页（二级子页）。
  *
  * 页面只做四件事：调整外观、展示开发者联系方式、进入法律条款、展示版本并手动检查更新。
- * 除「检查更新」被用户主动点击时的一次请求外，运行时不联网。
+ * 除「检查更新」与「下载更新包」被用户主动点击时，运行时不联网。
  */
 class SettingsActivity : BaseActivity() {
 
@@ -25,8 +32,14 @@ class SettingsActivity : BaseActivity() {
     /** 正在检查更新的标记，用于挡住连点。 */
     private var checking = false
 
+    /** 正在下载更新包的标记。 */
+    private var downloading = false
+
     /** 已在「发现新版本」状态下拿到的下载地址，非空时按钮变成「下载」。 */
     private var pendingDownloadUrl: String? = null
+
+    /** 下载协程；页面销毁或用户切源时取消，避免往已经没了的界面上发进度。 */
+    private var downloadJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,6 +64,12 @@ class SettingsActivity : BaseActivity() {
         b.btnTerms.setOnClickListener { openLegal(LegalActivity.TYPE_TERMS) }
 
         b.tvVersion.text = getString(R.string.version_label, appVersion())
+    }
+
+    override fun onDestroy() {
+        // 下载走到一半就离开页面：协程取消后 ApkDownloader 会删掉 .part 文件
+        downloadJob?.cancel()
+        super.onDestroy()
     }
 
     /**
@@ -105,39 +124,58 @@ class SettingsActivity : BaseActivity() {
     }
 
     /**
-     * 更新检查。
+     * 更新检查与下载。
      *
-     * 同一个按钮承担两种角色：平时是「检查更新」，一旦查到新版本且清单里带下载地址，
-     * 就变成「下载 x.y.z」，避免再塞一个按钮把卡片撑长。
+     * 更新源是**二选一**：单选按钮决定走 Gitee 还是 GitHub，选中的那条不通就
+     * 直接报错，不会静默换另一条 —— 否则用户看到的版本号其实来自另一个仓库。
+     *
+     * 按钮承担两种角色：平时是「检查更新」，查到新版本且清单带下载地址后变成
+     * 「下载 x.y.z」，点下去在应用内下完并直接拉起安装器。
      */
     private fun setupUpdate() {
-        // 回填上次填过的地址：同一个输入框，改了就重新保存，不改就一直用
-        b.etUpdateUrl.setText(UpdateChecker.savedUrl(this))
+        // 先回填、再挂监听，道理同 setupAppearance
+        val savedRoute = UpdateChecker.selectedRoute(this)
+        b.rbRouteGitee.isChecked = savedRoute == UpdateChecker.Route.GITEE
+        b.rbRouteGithub.isChecked = savedRoute == UpdateChecker.Route.GITHUB
 
-        b.btnSaveUpdateUrl.setOnClickListener {
-            val bad = UpdateChecker.saveUrl(this, b.etUpdateUrl.text?.toString().orEmpty())
-            b.tvUpdateStatus.visibility = View.VISIBLE
-            if (bad != null) {
-                // 校验不过就说清楚为什么，不做静默失败
-                b.tvUpdateStatus.text = "没有保存：$bad"
-            } else {
-                b.tvUpdateStatus.visibility = View.GONE
-                Toast.makeText(this, "地址已保存", Toast.LENGTH_SHORT).show()
+        b.rgUpdateRoute.setOnCheckedChangeListener { _, checkedId ->
+            val route = when (checkedId) {
+                R.id.rbRouteGitee -> UpdateChecker.Route.GITEE
+                R.id.rbRouteGithub -> UpdateChecker.Route.GITHUB
+                else -> return@setOnCheckedChangeListener
             }
+            if (route == UpdateChecker.selectedRoute(this)) return@setOnCheckedChangeListener
+
+            UpdateChecker.setSelectedRoute(this, route)
+
+            // 换源后旧源查到的下载地址就作废了，必须重新查 —— 不给用户「从 A 查到的
+            // 版本号、却从 B 下载」这种对不上账的中间状态
+            downloadJob?.cancel()
+            pendingDownloadUrl = null
+            if (!downloading) {
+                b.btnCheckUpdate.text = getString(R.string.update_button)
+                b.tvUpdateStatus.visibility = View.GONE
+            }
+            Toast.makeText(
+                this,
+                getString(R.string.update_route_switched, route.label),
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         b.btnCheckUpdate.setOnClickListener {
             val url = pendingDownloadUrl
-            if (!checking && url != null) openUrl(url) else runUpdateCheck()
+            if (!checking && !downloading && url != null) startDownload(url) else runUpdateCheck()
         }
     }
 
     private fun runUpdateCheck() {
-        if (checking) return
+        if (checking || downloading) return
         checking = true
         pendingDownloadUrl = null
         b.btnCheckUpdate.isEnabled = false
         b.btnCheckUpdate.text = getString(R.string.update_checking_button)
+        b.downloadPanel.visibility = View.GONE
         b.tvUpdateStatus.visibility = View.VISIBLE
         b.tvUpdateStatus.text = getString(R.string.update_checking)
 
@@ -150,11 +188,6 @@ class SettingsActivity : BaseActivity() {
             b.btnCheckUpdate.isEnabled = true
 
             when (result) {
-                UpdateResult.NotConfigured -> {
-                    b.btnCheckUpdate.text = getString(R.string.update_button)
-                    b.tvUpdateStatus.text = getString(R.string.update_not_configured)
-                }
-
                 is UpdateResult.UpToDate -> {
                     b.btnCheckUpdate.text = getString(R.string.update_button)
                     // 带上「这条结果是从哪条线路查到的」，出问题时不用猜网络
@@ -182,17 +215,111 @@ class SettingsActivity : BaseActivity() {
 
                 is UpdateResult.Failed -> {
                     b.btnCheckUpdate.text = getString(R.string.update_retry)
-                    b.tvUpdateStatus.text = getString(R.string.update_failed, result.reason)
+                    // 既然是二选一，失败时把「另一条」直接指出来，用户不用自己猜
+                    val other =
+                        UpdateChecker.otherRoute(UpdateChecker.selectedRoute(this@SettingsActivity))
+                    b.tvUpdateStatus.text =
+                        getString(R.string.update_failed_switch, result.reason, other.label)
                 }
             }
         }
     }
 
-    private fun openUrl(url: String) {
+    /**
+     * 应用内下载更新包。
+     *
+     * 先确认系统允许本应用装未知来源的包 —— 否则下完也是白下，
+     * 提前把用户送到那个开关上，比下完再报错友好。
+     */
+    private fun startDownload(url: String) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            b.tvUpdateStatus.visibility = View.VISIBLE
+            b.tvUpdateStatus.text = getString(R.string.update_install_blocked)
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (e: ActivityNotFoundException) {
+                // 个别 ROM 没有这个页面，那只能在提示里说清楚，不崩
+            }
+            return
+        }
+
+        downloading = true
+        b.btnCheckUpdate.isEnabled = false
+        b.tvUpdateStatus.visibility = View.VISIBLE
+        b.tvUpdateStatus.text = getString(R.string.update_downloading)
+        b.downloadPanel.visibility = View.VISIBLE
+        b.tvDownloadInfo.text = ""
+        // 还没拿到 Content-Length，先不假装知道进度
+        b.waveProgress.setIndeterminate()
+
+        downloadJob = lifecycleScope.launch {
+            try {
+                val file = ApkDownloader.download(this@SettingsActivity, url) { p ->
+                    // 回调在 IO 线程，切回主线程再动 View
+                    runOnUiThread { renderProgress(p) }
+                }
+                if (isFinishing || isDestroyed) return@launch
+
+                b.waveProgress.setProgress(1f)
+                b.tvUpdateStatus.text = getString(R.string.update_download_done)
+                installApk(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isFinishing || isDestroyed) return@launch
+                b.downloadPanel.visibility = View.GONE
+                b.btnCheckUpdate.text = getString(R.string.update_retry)
+                b.tvUpdateStatus.text =
+                    getString(R.string.update_download_failed, e.message ?: "未知错误")
+            } finally {
+                downloading = false
+                if (!isFinishing && !isDestroyed) b.btnCheckUpdate.isEnabled = true
+            }
+        }
+    }
+
+    /** 把一次进度快照画到界面上。只在主线程调用。 */
+    private fun renderProgress(p: DownloadProgress) {
+        if (isFinishing || isDestroyed) return
+
+        if (p.total > 0) {
+            b.waveProgress.setProgress(p.fraction)
+            b.tvDownloadInfo.text = getString(
+                R.string.update_download_info,
+                ApkDownloader.formatBytes(p.done),
+                ApkDownloader.formatBytes(p.total),
+                ApkDownloader.formatSpeed(p.speed),
+                ApkDownloader.formatEta(p.etaSeconds)
+            )
+        } else {
+            // 服务器没给长度：只报已下载和速度，进度条保持不确定态
+            b.waveProgress.setIndeterminate()
+            b.tvDownloadInfo.text = getString(
+                R.string.update_download_info_unknown,
+                ApkDownloader.formatBytes(p.done),
+                ApkDownloader.formatSpeed(p.speed)
+            )
+        }
+    }
+
+    /** 用 FileProvider 把私有目录里的 APK 交给系统安装器。 */
+    private fun installApk(file: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, getString(R.string.no_browser, url), Toast.LENGTH_LONG).show()
+            // 没有安装器（极少见，例如某些定制 ROM 关掉了安装入口）
+            Toast.makeText(this, getString(R.string.no_browser, file.absolutePath), Toast.LENGTH_LONG)
+                .show()
         }
     }
 

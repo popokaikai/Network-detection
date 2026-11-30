@@ -18,6 +18,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- 5G-A 页读取数据网络类型（getDataNetworkType）需要 -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- 应用内下载完更新包后调起安装器。不加这条也能联网下载，但装不上。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".App"
@@ -79,6 +81,17 @@
             android:name=".LegalActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
+
+        <!-- 只把私有 update/ 目录暴露给系统安装器，见 res/xml/file_paths.xml -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

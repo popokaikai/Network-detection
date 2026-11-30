@@ -309,34 +309,28 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="10dp"
                             android:lineSpacingMultiplier="1.2"
-                            android:text="更新源（可以不填）。不填就走内置两条线路：先 Gitee、不通再 GitHub，上次成功的那条下次优先；填了自定义 https 地址，就只走你这一条、不再回退。"
+                            android:text="@string/update_source_hint"
                             android:textColor="?attr/colorOnSurfaceVariant"
                             android:textSize="11.5sp" />
 
-                        <EditText
-                            android:id="@+id/etUpdateUrl"
+                        <!-- 二选一：选中的那条不通就直接报错，不会静默换另一条 -->
+                        <RadioGroup
+                            android:id="@+id/rgUpdateRoute"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:background="@drawable/bg_log"
-                            android:fontFamily="monospace"
-                            android:hint="https://example.com/update.json"
-                            android:importantForAutofill="no"
-                            android:inputType="textUri"
-                            android:minLines="1"
-                            android:padding="10dp"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            android:textSize="11.5sp" />
+                            android:layout_marginTop="4dp"
+                            android:orientation="vertical">
 
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnSaveUpdateUrl"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:layout_gravity="end"
-                            android:text="保存地址"
-                            android:textSize="12.5sp" />
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/rbRouteGitee"
+                                style="@style/AppearanceRadio"
+                                android:text="@string/update_route_gitee" />
+
+                            <com.google.android.material.radiobutton.MaterialRadioButton
+                                android:id="@+id/rbRouteGithub"
+                                style="@style/AppearanceRadio"
+                                android:text="@string/update_route_github" />
+                        </RadioGroup>
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnCheckUpdate"
@@ -344,8 +338,35 @@
                             android:layout_width="match_parent"
                             android:layout_height="44dp"
                             android:layout_marginTop="10dp"
-                            android:text="检查更新"
+                            android:text="@string/update_button"
                             android:textSize="13sp" />
+
+                        <!-- 下载中才显示：波浪进度 + 速度/剩余时间 -->
+                        <LinearLayout
+                            android:id="@+id/downloadPanel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:orientation="vertical"
+                            android:visibility="gone"
+                            tools:visibility="visible">
+
+                            <pk.wanloucs.ui.WaveProgressView
+                                android:id="@+id/waveProgress"
+                                android:layout_width="match_parent"
+                                android:layout_height="56dp" />
+
+                            <TextView
+                                android:id="@+id/tvDownloadInfo"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:fontFamily="monospace"
+                                android:lineSpacingMultiplier="1.2"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textSize="11.5sp"
+                                tools:text="3.2 MB / 12.0 MB  ·  1.4 MB/s  ·  剩余 6 秒" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tvUpdateStatus"

@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
-import java.net.URI
 import java.net.URL
 
 /** 更新检查的结果。 */
@@ -21,11 +20,8 @@ sealed class UpdateResult {
     /** 已是最新版本。 */
     data class UpToDate(val latestVersion: String, val via: String) : UpdateResult()
 
-    /** 检查失败（两条线路都不通、清单格式错等）。 */
+    /** 检查失败（选中的那条不通、清单格式错等）。 */
     data class Failed(val reason: String) : UpdateResult()
-
-    /** 还没有配置更新源。 */
-    data object NotConfigured : UpdateResult()
 }
 
 /**
@@ -45,15 +41,14 @@ sealed class UpdateResult {
  *
  * ## 为什么是两条线路
  *
- * 同一份清单同时放在 GitHub 与 Gitee。国内访问 `raw.githubusercontent.com` 经常
- * 超时甚至完全不通，而 Gitee 基本秒回，所以默认先走 Gitee、不通再走 GitHub。
- * 上次成功的线路会被记住，下次优先走它 —— 弱网下第二次开始就省掉一次等待。
+ * 同一份清单同时放在 GitHub 与 Gitee，设置页里**二选一**：走 Gitee 还是走 GitHub。
  *
- * 两条都失败才返回 [UpdateResult.Failed]，并把两条线路各自的失败原因拼在一起，
- * 让人一眼看出是「网络不通」还是「清单写错了」。
+ * 选中的那条不通时**不会偷偷换另一条**。理由：换了之后界面上显示的版本号来自
+ * 另一个仓库，用户以为自己看的是 Gitee，其实查的是 GitHub，出问题时完全对不上账。
+ * 所以宁可直白地说「Gitee 连不上，切到 GitHub 再试」，也不做静默回退。
  *
- * 用户也可以自己在设置页填一个地址，填了就**只走那一条**、不再回退：
- * 那是他自己在用的源，替他擅自换成别的源反而不对。
+ * 默认 Gitee：国内访问 `raw.githubusercontent.com` 经常超时甚至完全不通，
+ * 而 Gitee 基本秒回。
  */
 object UpdateChecker {
 
@@ -66,48 +61,33 @@ object UpdateChecker {
     enum class Route(val label: String, val url: String) {
         GITEE("Gitee", "https://gitee.com/popokaikai/network-detection/raw/master/docs/update.json"),
         GITHUB("GitHub", "https://raw.githubusercontent.com/popokaikai/network-detection/main/docs/update.json");
-
-        companion object {
-            /** 探测顺序：Gitee 在前，因为它更可能通。 */
-            val order: List<Route> = listOf(GITEE, GITHUB)
-        }
     }
 
     private const val PREFS = "update"
-    private const val KEY_URL = "manifest_url"
-    private const val KEY_LAST_OK = "last_ok_route"
+
+    /** 设置页选中的线路名，存枚举的 [Route.name]。 */
+    private const val KEY_ROUTE = "route"
 
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 8_000
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 读用户保存的清单地址；没填过返回空串。 */
-    fun savedUrl(context: Context): String =
-        prefs(context).getString(KEY_URL, "").orEmpty().trim()
-
-    /**
-     * 保存清单地址，传空串表示清除。
-     *
-     * 返回 null 表示保存成功，否则返回「为什么不能保存」——直接显示给用户看，
-     * 不做静默丢弃。只校验格式，不发任何请求。
-     */
-    fun saveUrl(context: Context, raw: String): String? {
-        val url = raw.trim()
-        if (url.isEmpty()) {
-            prefs(context).edit().remove(KEY_URL).apply()
-            return null
-        }
-        val parsed = try {
-            URI(url)
-        } catch (e: Exception) {
-            return "地址格式不对"
-        }
-        if (parsed.scheme?.lowercase() != "https") return "只接受 https 地址"
-        if (parsed.host.isNullOrBlank()) return "地址里没有主机名"
-        prefs(context).edit().putString(KEY_URL, url).apply()
-        return null
+    /** 读设置页选中的线路；没选过（或存的值已经不认识了）就回到默认的 Gitee。 */
+    fun selectedRoute(context: Context): Route {
+        val saved = prefs(context).getString(KEY_ROUTE, null)
+        return Route.entries.firstOrNull { it.name == saved } ?: Route.GITEE
     }
+
+    /** 保存选中的线路。只写偏好，不触发任何网络请求。 */
+    fun setSelectedRoute(context: Context, route: Route) {
+        if (selectedRoute(context) == route) return
+        prefs(context).edit().putString(KEY_ROUTE, route.name).apply()
+    }
+
+    /** 另一条线路，只用于「这条不通、建议切换」的提示文案。 */
+    fun otherRoute(route: Route): Route =
+        if (route == Route.GITEE) Route.GITHUB else Route.GITEE
 
     fun currentVersionName(context: Context): String = try {
         @Suppress("DEPRECATION")
@@ -130,43 +110,9 @@ object UpdateChecker {
      * 此时只判断「是否相同」，不做语义化版本大小推断 —— 宁可漏报，也不要误报。
      */
     suspend fun check(context: Context): UpdateResult = withContext(Dispatchers.IO) {
-        // 用户填了自定义源：只走那一条，不回退
-        val custom = savedUrl(context)
-        if (custom.isNotEmpty()) {
-            return@withContext checkOne(context, custom, "自定义")
-        }
-
-        // 上次成功的线路排最前，其余保持默认顺序（Gitee → GitHub）
-        val lastOk = prefs(context).getString(KEY_LAST_OK, null)
-        val routes = Route.order.sortedByDescending { it.name == lastOk }
-
-        val errors = ArrayList<String>(routes.size)
-        for (route in routes) {
-            when (val result = checkOne(context, route.url, route.label)) {
-                is UpdateResult.Available -> {
-                    rememberRoute(context, route)
-                    return@withContext result
-                }
-
-                is UpdateResult.UpToDate -> {
-                    rememberRoute(context, route)
-                    return@withContext result
-                }
-
-                is UpdateResult.Failed -> errors.add("${route.label}：${result.reason}")
-
-                // checkOne 拿到的是确定地址，不会出现「未配置」
-                UpdateResult.NotConfigured -> Unit
-            }
-        }
-
-        UpdateResult.Failed(errors.joinToString("；"))
-    }
-
-    private fun rememberRoute(context: Context, route: Route) {
-        if (prefs(context).getString(KEY_LAST_OK, null) != route.name) {
-            prefs(context).edit().putString(KEY_LAST_OK, route.name).apply()
-        }
+        // 只走设置页选中的那条，不通就直说，不偷偷换源
+        val route = selectedRoute(context)
+        checkOne(context, route.url, route.label)
     }
 
     /** 从一条确定的地址查一次；[via] 只用于回显「这是哪条线路查到的」。 */

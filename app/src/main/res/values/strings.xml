@@ -31,12 +31,21 @@
     <string name="update_retry">重试</string>
     <string name="update_download">下载 %1$s</string>
     <string name="update_checking">正在连接更新服务器…</string>
-    <string name="update_not_configured">还没有填更新清单地址。在上面的输入框里填一个 https 地址，点「保存地址」之后就能检查更新。</string>
+    <string name="update_source_hint">更新源二选一。选中的那条连不上就直接报错，不会自动换成另一条 —— 否则界面上显示的版本号其实来自另一个仓库，出问题时对不上账。</string>
+    <string name="update_route_gitee">Gitee（国内通常更快）</string>
+    <string name="update_route_github">GitHub</string>
+    <string name="update_route_switched">已切换到 %1$s</string>
     <string name="update_latest">已是最新版本 %1$s。</string>
     <string name="update_via">（经 %1$s）</string>
     <string name="update_available">发现新版本 %1$s</string>
     <string name="update_no_url">（暂无下载地址，请联系开发者获取）</string>
-    <string name="update_failed">检查失败：%1$s。请确认网络后再试。</string>
+    <string name="update_failed_switch">检查失败：%1$s。可以在上面切到 %2$s再试。</string>
+    <string name="update_downloading">正在下载更新包…</string>
+    <string name="update_download_info">%1$s / %2$s　·　%3$s　·　剩余 %4$s</string>
+    <string name="update_download_info_unknown">已下载 %1$s　·　%2$s</string>
+    <string name="update_download_done">下载完成，正在打开安装器…</string>
+    <string name="update_download_failed">下载失败：%1$s</string>
+    <string name="update_install_blocked">请先在系统设置里允许本应用「安装未知应用」，再回来点下载。</string>
     <string name="no_browser">没有可打开该链接的应用，请手动访问：%1$s</string>
 
     <!-- 网络详情 -->
