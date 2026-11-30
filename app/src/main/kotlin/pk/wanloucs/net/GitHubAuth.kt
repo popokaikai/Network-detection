@@ -116,7 +116,7 @@ object GitHubAuth {
      * 留空表示「这个构建没有内置」：此时会退回「让用户填一次」的行为，
      * 只有从源码自行编译、又不改代码的人才会走到那条路。
      */
-    const val DEFAULT_CLIENT_ID = ""
+    const val DEFAULT_CLIENT_ID = "Ov23lipIsRcSvpu1Uiqj"
 
     /**
      * 内置的 OAuth App Client Secret。
@@ -127,7 +127,7 @@ object GitHubAuth {
      *
      * 与 [DEFAULT_CLIENT_ID] 一样，留空表示这个构建没内置。
      */
-    const val DEFAULT_CLIENT_SECRET = ""
+    const val DEFAULT_CLIENT_SECRET = "6e91d9fe4d56b00e73e28df390c871aee69739a3"
 
     /** 只要「知道你是谁」就够，绝不申请写权限。 */
     const val OAUTH_SCOPE = "read:user"
@@ -468,7 +468,7 @@ object GitHubAuth {
         val desc = json.optString("error_description").trim()
         val friendly = when (code) {
             "bad_verification_code" -> "授权码已失效或已被使用，请重新登录"
-            "incorrect_client_credentials" -> "Client ID 不对，GitHub 不认"
+            "incorrect_client_credentials" -> "OAuth App 的 Client ID / Client Secret 对不上"
             "redirect_uri_mismatch" ->
                 "回调地址不匹配：请把 $REDIRECT_URI 填进 OAuth App 的 callback URL"
             "invalid_grant" -> "授权已过期，请重新登录"
