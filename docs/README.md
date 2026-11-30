@@ -5,18 +5,20 @@ App 直接从仓库的 raw 地址取。
 
 ## 两条更新线路
 
-同一份内容同时存在于两个仓库，App 内置了这两条线路，按顺序探测：
+同一份内容同时存在于两个仓库，App 内置了这两条线路，**并发探测**：
 
-| 顺序 | 线路 | 默认分支 | 清单地址 |
-| --- | --- | --- | --- |
-| 1 | Gitee | `master` | `https://gitee.com/popokaikai/network-detection/raw/master/docs/update.json` |
-| 2 | GitHub | `main` | `https://raw.githubusercontent.com/popokaikai/network-detection/main/docs/update.json` |
+| 线路 | 默认分支 | 清单地址 |
+| --- | --- | --- |
+| Gitee | `master` | `https://gitee.com/popokaikai/network-detection/raw/master/docs/update.json` |
+| GitHub | `main` | `https://raw.githubusercontent.com/popokaikai/network-detection/main/docs/update.json` |
 
-- Gitee 排第一：国内访问 `raw.githubusercontent.com` 经常超时，Gitee 基本秒回。
-- 一条不通自动换下一条；**上次成功的那条会被记住**，下次优先走它。
-- 两条都失败时，界面会把两条线路各自的失败原因都列出来（例如 `Gitee：连不上；GitHub：HTTP 404`），
+- 默认 Gitee：国内访问 `raw.githubusercontent.com` 经常超时，Gitee 基本秒回。
+- 用户可以在设置页用单选按钮指定一条「选中的线路」。两条请求同时发出，**选中的那条优先**：
+  它成功了就直接用它的结果，另一条当场取消 —— 用户要的是最短等待，不是最长。
+- 选中的那条失败时，如果另一条已经回来了就直接用它，并在界面上写明「选中的源没连上，已自动改用 XX」。
+  **结果来自哪条线路永远对用户可见**，不会出现「界面写着 Gitee、实际查的是 GitHub」。
+- 两条都失败时，界面把两条线路各自的失败原因都列出来（例如 `Gitee：连不上；GitHub：HTTP 404`），
   这样一眼能分清是网络问题还是清单写错了。
-- 设置页那个输入框留空 = 走内置两条线路；填了自定义地址 = **只走那一条，不回退**。
 
 两条线路的 URL 写在 `UpdateChecker.Route` 里。**改仓库默认分支名必须同步改那里**，否则两条线路一起 404。
 
@@ -27,15 +29,18 @@ App 直接从仓库的 raw 地址取。
 | `versionCode` | 强烈建议 | 整数，单调递增。**只有这个字段可靠**，比较时优先用它 |
 | `versionName` | 是 | 展示用版本号，如 `1.2.0` |
 | `downloadUrl` | 否 | 新版本 APK 的 https 地址。有它就多出一个「下载 x.y.z」按钮；留空则只提示版本号 |
+| `sha256` | 否 | 整包 SHA-256，64 位小写十六进制。给了就在下载完成后校验，不符直接删文件并报错 |
 | `notes` | 否 | 这一版改了什么，一行话 |
 
 规则补充：
 
-- 只有 `versionCode` 和本机的都大于 0 时才按数字比较；否则退回字符串比较，
-  且**只判断是否相同**——宁可漏报，也不误报「有新版本」。
+- 只有 `versionCode` 和本机的都大于 0 时才按数字比较；否则退回语义化比较（`1.2` == `1.2.0`），
+  再不行才只判断是否相同 —— 宁可漏报，也不误报「有新版本」。
 - 当前这份写的是 `0.0.1 / 1`，与 `app/build.gradle` 里的版本一致，所以装完点检查会显示
   「已是最新版本」。**发新版时才把它改大**，改完两条线路自然都生效（同一个提交推两个仓库）。
 - 只接受 https。
+- `sha256` 是**可选**的一道保险：不写就跳过校验（不报错），写了就必须对上。
+  写它之前一定先 `sha256sum` 那个真正上传的 APK，把哈希贴错等于让所有人都下不了新版本。
 
 ## 2. 增强模块清单 → `enhance/manifest.json`
 
