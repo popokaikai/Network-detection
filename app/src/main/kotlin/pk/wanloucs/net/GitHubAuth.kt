@@ -362,7 +362,9 @@ object GitHubAuth {
             throw IOException("看起来不像 GitHub 令牌，通常以 ghp_ 或 gho_ 开头")
         }
 
-        return try {
+        // withContext 的 lambda 不是 inline 的，这里不能用裸 return；
+        // 这个 try 是整个 lambda 的最后一个表达式，值自然就是返回值。
+        try {
             withRetry { fetchAccount(token) }
         } catch (e: SocketTimeoutException) {
             throw IOException(timeoutHint(e))
