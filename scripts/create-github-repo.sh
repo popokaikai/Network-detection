@@ -61,11 +61,13 @@ esac
 echo "== 推送本地 main -> github/$BRANCH"
 url="https://x-access-token:$GH_TOKEN@github.com/$OWNER/$REPO.git"
 git push "$url" "HEAD:$BRANCH" --force 2>&1 | sed 's/x-access-token:[^@]*/x-access-token:***/g'
-rc=$(git ls-remote --heads "$url" "refs/heads/$BRANCH" 2>/dev/null | wc -l | tr -d ' ')
-if [ "$rc" = "1" ]; then
-    echo "   推送成功，远端 $BRANCH 已存在"
+head_sha=$(git rev-parse HEAD)
+remote_sha=$(git ls-remote --heads "$url" "refs/heads/$BRANCH" 2>/dev/null | cut -f1)
+if [ "$remote_sha" = "$head_sha" ]; then
+    echo "   推送成功，远端 $BRANCH = $head_sha"
 else
-    echo "   推送失败：token 可能没有 write 权限（classic 要勾 repo）"
+    echo "   推送失败：远端 $BRANCH = ${remote_sha:-无}，本地 HEAD = $head_sha"
+    echo "   token 可能没有 write 权限（classic 要勾 repo）"
     exit 1
 fi
 
