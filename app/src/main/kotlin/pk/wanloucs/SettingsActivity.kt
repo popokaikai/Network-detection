@@ -463,9 +463,10 @@ class SettingsActivity : BaseActivity() {
     /**
      * 把账号状态画到那两行上。
      *
-     * @param pendingCode 非空表示正在等用户确认这个授权码。
+     * @param pendingCode 非空表示正在等用户确认这个授权码；默认 `null` 表示
+     *                    按 [GitHubAuth] 里已保存的登录状态渲染。
      */
-    private fun renderGithubState(pendingCode: String?) {
+    private fun renderGithubState(pendingCode: String? = null) {
         val login = GitHubAuth.savedLogin(this)
         val name = GitHubAuth.savedName(this)
 
