@@ -95,6 +95,19 @@ object GitHubAuth {
      */
     const val REDIRECT_URI = "wanloucs://oauth/github/callback"
 
+    /**
+     * 内置的 OAuth App Client ID。
+     *
+     * Client ID 是 OAuth App 里唯一**可以公开**的东西（没有它配对的 client_secret
+     * 什么也做不了），VS Code、GitHub CLI 这类客户端都把自己的 client_id 直接写进
+     * 安装包。内置下来，终端用户点「登录 GitHub」就直接进授权页，既看不到、也不需要
+     * 填任何 ID。
+     *
+     * 留空表示「这个构建没有内置」：此时会退回「让用户填一次」的行为，
+     * 只有从源码自行编译、又不改代码的人才会走到那条路。
+     */
+    const val DEFAULT_CLIENT_ID = ""
+
     /** 只要「知道你是谁」就够，绝不申请写权限。 */
     const val OAUTH_SCOPE = "read:user"
 
@@ -125,9 +138,19 @@ object GitHubAuth {
     fun savedName(context: Context): String? =
         prefs(context).getString(KEY_NAME, null)?.takeIf { it.isNotBlank() }
 
-    /** 用户填过的 OAuth App Client ID；没填过为空串。这是公开值，不是密钥。 */
+    /**
+     * 实际使用的 Client ID。
+     *
+     * 内置值优先：发行版里 [DEFAULT_CLIENT_ID] 一定非空，所以本机以前存过的旧值
+     * （比如换过 OAuth App）不会再干扰登录，用户也永远看不到「填 Client ID」这一步。
+     * 只有内置为空（源码自编译）时才读本地保存的值。
+     */
     fun clientId(context: Context): String =
-        prefs(context).getString(KEY_CLIENT_ID, "").orEmpty().trim()
+        if (DEFAULT_CLIENT_ID.isNotBlank()) {
+            DEFAULT_CLIENT_ID
+        } else {
+            prefs(context).getString(KEY_CLIENT_ID, "").orEmpty().trim()
+        }
 
     fun saveClientId(context: Context, id: String) {
         prefs(context).edit().putString(KEY_CLIENT_ID, id.trim()).apply()

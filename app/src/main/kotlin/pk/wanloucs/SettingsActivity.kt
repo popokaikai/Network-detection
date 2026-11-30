@@ -214,10 +214,11 @@ class SettingsActivity : BaseActivity() {
     }
 
     /**
-     * 取 OAuth Client ID：存过就直接用，没存过先让用户填一次。
+     * 取 Client ID：内置的优先，正常发行版永远走第一条，用户看不到任何输入框。
      *
-     * Client ID 不是密钥（授权码 + PKCE 流程里它也是公开值，没有 client_secret），
-     * 但还是让用户自己填 —— 换一个 OAuth App 就不该重装。
+     * 下面这段「让用户填一次」只有在**源码自编译、又没有填
+     * [GitHubAuth.DEFAULT_CLIENT_ID]** 时才会执行 —— 那是开发者场景，
+     * 普通用户碰不到。
      */
     private fun withClientId(block: (String) -> Unit) {
         val saved = GitHubAuth.clientId(this)
