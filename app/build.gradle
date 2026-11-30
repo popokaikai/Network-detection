@@ -4,6 +4,30 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+// ---------------------------------------------------------------
+// 发布签名
+// 证书参数从 keystore/signing.properties 读取；该文件与 keystore/wanloucs.jks
+// 一起被 .gitignore 排除，永不进仓库，也不会随源码分发。
+// 文件缺失时自动退回 debug 签名，保证仓库在任何机器上都能直接编译。
+// ---------------------------------------------------------------
+def signingProps = new Properties()
+def signingPropsFile = rootProject.file('keystore/signing.properties')
+def hasReleaseSigning = false
+def releaseStore = null
+if (signingPropsFile.exists()) {
+    signingPropsFile.withInputStream { signingProps.load(it) }
+    def declared = signingProps.getProperty('storeFile')
+    if (declared != null && !declared.trim().isEmpty()) {
+        releaseStore = rootProject.file(declared.trim())
+        hasReleaseSigning = releaseStore.exists()
+    }
+}
+if (hasReleaseSigning) {
+    logger.lifecycle("[wanloucs] 使用正式签名：${releaseStore}")
+} else {
+    logger.warn("[wanloucs] 未找到 keystore/signing.properties 或 jks，本次构建使用 debug 签名。")
+}
+
 android {
     namespace 'pk.wanloucs'
     compileSdk 36
@@ -16,6 +40,38 @@ android {
         versionName "0.0.2"
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile releaseStore
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+                // minSdk 36 的设备全部支持 v2/v3；v1 是 JAR 签名，对 API 24+
+                // 完全冗余，关掉可少一层校验、少几个 META-INF 条目。
+                enableV1Signing false
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+
+    buildTypes {
+        // debug 也使用正式证书：这样设备上只会存在一份签名，调试包与发布包
+        // 可以互相覆盖安装，不会出现「签名冲突，请先卸载」。
+        debug {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
+        release {
+            minifyEnabled false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 
     buildFeatures {

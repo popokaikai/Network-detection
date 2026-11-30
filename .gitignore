@@ -29,6 +29,7 @@ deploymentTargetDropDown.xml
 render.experimental.xml
 
 # 签名文件：绝不上传
+keystore/
 *.jks
 *.keystore
 keystore.properties
