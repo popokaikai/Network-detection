@@ -9,20 +9,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import pk.wanloucs.databinding.ActivitySettingsBinding
-import pk.wanloucs.databinding.DialogGithubWebBinding
-import pk.wanloucs.databinding.DialogLoginMethodBinding
 import pk.wanloucs.databinding.DialogTextInputBinding
 import pk.wanloucs.net.ApkDownloader
 import pk.wanloucs.net.DeviceLogin
@@ -73,9 +67,6 @@ class SettingsActivity : BaseActivity() {
 
     /** 正在进行的登录协程（含 Device Flow 的轮询）；换号或退登时取消。 */
     private var loginJob: Job? = null
-
-    /** 授权码对话框；登录成功或失败时一并关掉，不让它孤零零留在屏幕上。 */
-    private var deviceDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -170,7 +161,9 @@ class SettingsActivity : BaseActivity() {
      */
     override fun onResume() {
         super.onResume()
-        renderGithubState()
+        // 正在等授权时那一行画的是「输入这个授权码」，别被回前台刷掉 ——
+        // 用户从浏览器切回来正是要看它。
+        if (!githubBusy) renderGithubState(null)
     }
 
     // ----------------------------------------------------------------
@@ -184,22 +177,35 @@ class SettingsActivity : BaseActivity() {
      * 都收进二级对话框 —— 它们是「配一次就不再碰」的东西，摊在首页只会让人
      * 以为必须先填才能用。
      *
-     * 授权本身仍然是 Device Flow（理由见 [GitHubAuth] 的类注释）。
-     * 「内嵌页面」和「外部浏览器」的差别**只是那一页 GitHub 授权页在哪儿打开**，
-     * 取码、轮询、校验全在应用内完成，安装包里没有任何 client_secret。
+     * 授权本身是 Device Flow（理由见 [GitHubAuth] 的类注释）：应用先拿到一个
+     * 授权码，再把 GitHub 的授权页交给**系统浏览器**打开；取码、轮询、校验都在
+     * 应用内完成，安装包里没有任何 client_secret。
      */
     private fun setupGithub() {
         b.rowGithubAccount.setOnClickListener { showAccountDialog() }
         b.rowGithubLogin.setOnClickListener { onLoginRowClick() }
     }
 
-    /** 点「登录 GitHub」那一行：已登录就提示一下，没登录就选登录方式。 */
+    /**
+     * 点「登录 GitHub」那一行：已登录就提示一下，否则直接拉起系统浏览器。
+     *
+     * 等待授权期间再点一次＝取消这次登录。页面已经跳走了，应用里没有对话框
+     * 可以关，所以这一行本身就是唯一的取消入口。
+     */
     private fun onLoginRowClick() {
+        if (githubBusy) {
+            loginJob?.cancel()
+            loginJob = null
+            githubBusy = false
+            toast(getString(R.string.github_login_cancelled))
+            renderGithubState(null)
+            return
+        }
         if (GitHubAuth.isLoggedIn(this)) {
             toast(getString(R.string.github_already_logged))
             return
         }
-        withClientId { clientId -> showLoginMethodDialog(clientId) }
+        withClientId { clientId -> startDeviceLogin(clientId) }
     }
 
     /**
@@ -231,25 +237,6 @@ class SettingsActivity : BaseActivity() {
                 block(id)
             }
             .create()
-        dlg.show()
-    }
-
-    /** 登录方式：内嵌页面 / 外部浏览器。两条路共用同一段授权代码，只差 `embedded`。 */
-    private fun showLoginMethodDialog(clientId: String) {
-        val v = DialogLoginMethodBinding.inflate(layoutInflater)
-        val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.github_login_title)
-            .setView(v.root)
-            .setNegativeButton(R.string.action_cancel, null)
-            .create()
-        v.btnLoginEmbedded.setOnClickListener {
-            dlg.dismiss()
-            startDeviceLogin(clientId, embedded = true)
-        }
-        v.btnLoginExternal.setOnClickListener {
-            dlg.dismiss()
-            startDeviceLogin(clientId, embedded = false)
-        }
         dlg.show()
     }
 
@@ -291,7 +278,6 @@ class SettingsActivity : BaseActivity() {
             .setNegativeButton(R.string.action_cancel, null)
             .setPositiveButton(R.string.github_logout) { _, _ ->
                 loginJob?.cancel()
-                deviceDialog?.dismiss()
                 GitHubAuth.logout(this)
                 toast(getString(R.string.github_logout_done))
                 renderGithubState(null)
@@ -345,12 +331,13 @@ class SettingsActivity : BaseActivity() {
     }
 
     /**
-     * 发起 Device Flow 登录。
+     * 发起 Device Flow 登录：拿到授权码后**直接跳系统浏览器**。
      *
-     * @param embedded 授权页是画在应用里的 WebView 里，还是丢给系统浏览器。
-     *   两条路走的都是同一段代码：这里只负责「把那一页摆到哪儿」。
+     * 不在应用内嵌 WebView —— GitHub 授权页要真实登录态，WebView 里那套
+     * 登录 / 2FA / 通行密钥经常走不通，反而比跳浏览器多一层失败可能。
+     * 用户码同时复制到剪贴板、也画在设置页那一行上，浏览器要求输入时直接粘。
      */
-    private fun startDeviceLogin(clientId: String, embedded: Boolean) {
+    private fun startDeviceLogin(clientId: String) {
         if (githubBusy) return
         githubBusy = true
         renderGithubBusy(getString(R.string.github_login_starting))
@@ -359,12 +346,11 @@ class SettingsActivity : BaseActivity() {
                 val start = GitHubAuth.startDeviceLogin(clientId)
                 renderGithubState(start.userCode)
                 copyToClipboard(start.userCode, quiet = true)
-                if (embedded) showEmbeddedLogin(start) else openDevicePage(start)
+                openDevicePage(start)
 
                 val token = GitHubAuth.awaitToken(clientId, start)
                 val account = GitHubAuth.verify(token)
                 GitHubAuth.save(this@SettingsActivity, token, account)
-                deviceDialog?.dismiss()
                 toast(getString(R.string.github_login_done, account.login))
             } catch (e: CancellationException) {
                 throw e
@@ -372,52 +358,9 @@ class SettingsActivity : BaseActivity() {
                 toast(getString(R.string.github_login_failed, e.message ?: "未知错误"))
             } finally {
                 githubBusy = false
-                deviceDialog?.dismiss()
-                deviceDialog = null
                 renderGithubState(null)
             }
         }
-    }
-
-    /**
-     * 内嵌授权页。
-     *
-     * WebView 里只跑 github.com 自己的设备授权页，**不做任何换令牌动作** ——
-     * 令牌是应用自己拿 device_code 去换的，所以这里不涉及密钥。
-     *
-     * 对话框一关就 `stopLoading()` + `destroy()`：WebView 留着不放等于白占
-     * 几十兆内存，而这个页面一辈子只看一次。
-     */
-    private fun showEmbeddedLogin(start: DeviceLogin) {
-        val v = DialogGithubWebBinding.inflate(layoutInflater)
-        v.tvWebHint.text = getString(R.string.github_login_code_hint)
-        v.tvWebCode.text = start.userCode
-
-        @Suppress("SetJavaScriptEnabled")
-        v.wvLogin.settings.javaScriptEnabled = true
-        v.wvLogin.settings.domStorageEnabled = true
-        v.wvLogin.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                v.webProgress.isVisible = false
-            }
-        }
-        v.wvLogin.loadUrl(devicePageUrl(start))
-
-        val dlg = MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.github_login_title)
-            .setView(v.root)
-            .setNegativeButton(R.string.action_cancel) { _, _ ->
-                // 只是不轮询了，WebView 由 dismiss 统一回收
-                loginJob?.cancel()
-            }
-            .create()
-        dlg.setOnDismissListener {
-            v.wvLogin.stopLoading()
-            v.wvLogin.destroy()
-            if (deviceDialog === dlg) deviceDialog = null
-        }
-        deviceDialog = dlg
-        dlg.show()
     }
 
     /**
@@ -438,6 +381,7 @@ class SettingsActivity : BaseActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(intent)
+            toast(getString(R.string.github_login_opened))
         } catch (e: ActivityNotFoundException) {
             toast(getString(R.string.no_browser, url))
         }

@@ -80,6 +80,8 @@
     <string name="github_login_code_hint">在下面的页面上输入这个授权码并确认</string>
     <string name="github_login_done">已登录 %1$s</string>
     <string name="github_login_failed">登录失败：%1$s</string>
+    <string name="github_login_cancelled">已取消登录</string>
+    <string name="github_login_opened">已在浏览器打开 GitHub 授权页，确认后会自动完成登录</string>
     <string name="github_already_logged">GitHub 已经登录了</string>
     <string name="github_token_checking">正在校验令牌…</string>
     <string name="github_use_token">使用访问令牌登录</string>
