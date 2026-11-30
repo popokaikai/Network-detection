@@ -177,6 +177,9 @@ object UpdateChecker {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
+                // Gitee 的 /raw/ 会 302 跳到带签名的 raw.giteeusercontent.com。
+                // 默认就是跟随，这里显式写出来，免得以后有人改默认值让 Gitee 线路永远卡在 3xx。
+                instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/json")
                 // 走系统缓存会让「刚发版却查不到」成为一个难解释的问题
                 setRequestProperty("Cache-Control", "no-cache")
