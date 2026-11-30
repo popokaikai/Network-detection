@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    登录方式二选一。
+
+    做成两个全宽竖排按钮，而不是对话框底部的 positive/neutral：
+    这两个选项没有「主次」，谁也不是「确定」，并排成小按钮反而让人以为右边那个是取消。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="24dp"
+    android:paddingTop="4dp"
+    android:paddingEnd="24dp">
+
+    <TextView
+        android:id="@+id/tvLoginMethodHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingMultiplier="1.3"
+        android:text="请选择 GitHub 登录方式。内嵌页面会在应用内完成授权；外部浏览器会调起系统浏览器并在授权后回到应用。"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnLoginEmbedded"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="18dp"
+        android:text="使用内嵌页面登录"
+        android:textSize="14sp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btnLoginExternal"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_marginTop="10dp"
+        android:text="使用外部浏览器登录"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:lineSpacingMultiplier="1.25"
+        android:text="两条路都只是「在哪儿确认」不同：授权码由应用自己去取，你在页面上确认之后这里会自动完成登录，不需要手动抄码。"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="11.5sp" />
+</LinearLayout>

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    内嵌授权页。
+
+    这里加载的是 GitHub 自己的设备授权页，不是我们自己拼的网页 ——
+    输入账号、二次验证、点确认全都在 github.com 上完成，本应用看不到账号密码。
+    WebView 只负责显示和点击，授权结果仍然由后台轮询拿到。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="4dp">
+
+    <TextView
+        android:id="@+id/tvWebHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:lineSpacingMultiplier="1.25"
+        android:paddingHorizontal="24dp"
+        android:text="在下面的页面上登录并点确认。授权完成后这里会自动关闭，不用回来找按钮。"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="11.5sp" />
+
+    <TextView
+        android:id="@+id/tvWebCode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:fontFamily="monospace"
+        android:paddingHorizontal="24dp"
+        android:textColor="?attr/colorPrimary"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        tools:text="授权码 WDJB-MJHT" />
+
+    <com.google.android.material.progressindicator.LinearProgressIndicator
+        android:id="@+id/webProgress"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:indeterminate="true" />
+
+    <WebView
+        android:id="@+id/wvLogin"
+        android:layout_width="match_parent"
+        android:layout_height="360dp"
+        android:layout_marginTop="2dp" />
+</LinearLayout>

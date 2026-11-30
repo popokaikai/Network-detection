@@ -9,36 +9,40 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import pk.wanloucs.databinding.ActivitySettingsBinding
+import pk.wanloucs.databinding.DialogGithubWebBinding
+import pk.wanloucs.databinding.DialogLoginMethodBinding
+import pk.wanloucs.databinding.DialogTextInputBinding
 import pk.wanloucs.net.ApkDownloader
-import pk.wanloucs.net.BoostPrefs
 import pk.wanloucs.net.DeviceLogin
 import pk.wanloucs.net.DownloadProgress
 import pk.wanloucs.net.GitHubAuth
-import pk.wanloucs.net.MockLocation
 import pk.wanloucs.net.UpdateChecker
 import pk.wanloucs.net.UpdateResult
 import java.io.File
-import java.util.Locale
 
 /**
  * 设置页（胶囊导航正中一格）。
  *
- * 内容分三类：外观、二级页快捷入口、三块「带状态的小功能」（数据加速、虚拟定位、GitHub 登录），
+ * 内容分四块：账号（GitHub 登录）、外观、二级页快捷入口，
  * 以及开发者联系方式、法律条款、版本与更新。
  *
- * 三块小功能都只在这里放「现状一行 + 入口/开关」，具体操作各自收在
- * [BoostActivity] / 系统开发者选项里 —— 设置页不做成第二个功能页。
+ * 账号那块刻意做成「列表项 + 二级对话框」：主界面只有两行，Client ID、
+ * 登录方式、备用令牌全收进对话框 —— 它们都是「配一次就不再碰」的东西。
+ * 数据加速搬去了网络增强模块页，虚拟定位搬去了首页，设置页不再兼管它们。
  *
- * 除用户主动点击「检查更新」「下载」「验证令牌」「测速」时，运行时不联网。
+ * 除用户主动点击「检查更新」「下载」「登录 GitHub」时，运行时不联网。
  */
 class SettingsActivity : BaseActivity() {
 
@@ -87,8 +91,6 @@ class SettingsActivity : BaseActivity() {
 
         setupAppearance()
         setupShortcuts()
-        setupBoost()
-        setupMockLocation()
         setupGithub()
         setupUpdate()
 
@@ -161,307 +163,328 @@ class SettingsActivity : BaseActivity() {
     }
 
     /**
-     * 数据加速入口。
+     * 回到设置页时刷新账号那一行。
      *
-     * 设置页只放「入口 + 一行现状」，开关和测速都在 [BoostActivity] 里 ——
-     * 不把整页控件搬进设置，避免这里变成第二个功能页。
-     */
-    private fun setupBoost() {
-        b.btnBoost.setOnClickListener {
-            startActivity(Intent(this, BoostActivity::class.java))
-        }
-        renderBoostSummary()
-    }
-
-    /** 把并发下载的当前状态画成一行字。开关只在加速页改，这里只读。 */
-    private fun renderBoostSummary() {
-        val enabled = BoostPrefs.enabled(this)
-        val conns = BoostPrefs.conns(this)
-        b.tvBoostSummary.text = when {
-            enabled && conns > 1 ->
-                "并发分段下载：已开启（$conns 路）。下载更新包时会拆段并行取，再按顺序拼回整包。"
-
-            enabled -> "并发分段下载：已开启，但并发数是 1，实际仍是单连接下载。"
-            else -> "并发分段下载：已关闭。更新包走单连接下载。"
-        }
-    }
-
-    /**
-     * 虚拟定位：写入 / 停止模拟，以及「有没有资格写」的状态提示。
-     *
-     * 资格（开发者选项里把本应用选为模拟位置信息应用）不由应用自己争取 ——
-     * 它是系统设置，用户不给就真的写不进去。所以按钮点下去先查一次，缺资格就直接说到底缺什么。
-     */
-    private fun setupMockLocation() {
-        val prefs = getSharedPreferences(MOCK_PREFS, MODE_PRIVATE)
-        prefs.getString(KEY_MOCK_LAT, null)?.let { b.etMockLat.setText(it) }
-        prefs.getString(KEY_MOCK_LON, null)?.let { b.etMockLon.setText(it) }
-
-        b.btnMockApply.setOnClickListener {
-            val latText = b.etMockLat.text.toString().trim()
-            val lonText = b.etMockLon.text.toString().trim()
-            val lat = latText.toDoubleOrNull()
-            val lon = lonText.toDoubleOrNull()
-            if (lat == null || lon == null) {
-                b.tvMockState.text = "纬度和经度都要填数字，例如 39.9087 / 116.3974"
-                return@setOnClickListener
-            }
-            if (!MockLocation.isSelected(this)) {
-                b.tvMockState.text = "系统还没把本应用设为「模拟位置信息应用」。\n" +
-                    "开发者选项 → 选择模拟位置信息应用 → 选上本应用，再回来点一次。"
-                return@setOnClickListener
-            }
-            val error = MockLocation.push(this, lat, lon)
-            if (error == null) {
-                prefs.edit()
-                    .putString(KEY_MOCK_LAT, latText)
-                    .putString(KEY_MOCK_LON, lonText)
-                    .apply()
-                b.tvMockState.text = String.format(
-                    Locale.US,
-                    "已写入 %.4f, %.4f（GPS 与网络定位两个通道都写了）",
-                    lat,
-                    lon
-                )
-            } else {
-                b.tvMockState.text = "写入失败：$error"
-            }
-        }
-
-        b.btnMockClear.setOnClickListener {
-            MockLocation.clear(this)
-            b.tvMockState.text = "已停止模拟，位置回到系统真实值。"
-        }
-
-        b.btnMockDevOptions.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-            } catch (e: ActivityNotFoundException) {
-                b.tvMockState.text = "这台设备没有开发者选项页面入口，请手动到系统设置里找。"
-            }
-        }
-
-        renderMockState()
-    }
-
-    private fun renderMockState() {
-        b.tvMockState.text = if (MockLocation.isSelected(this)) {
-            "已获得模拟位置资格，可以写入坐标。"
-        } else {
-            "尚未获得模拟位置资格：需要到开发者选项里把本应用选为「模拟位置信息应用」。"
-        }
-    }
-
-    /**
-     * GitHub 登录（OAuth Device Flow）。
-     *
-     * 主路径四步：填 Client ID → 要设备码 → 把 8 位授权码摊在界面上（可复制、可直接跳浏览器）
-     * → 轮询等用户确认。全程没有 WebView、没有回调 scheme、没有 client_secret，
-     * 用到的只是一个**公开**的 Client ID，所以硬编码或让用户填都不违反「不放密钥」。
-     *
-     * 备用路径是手动贴令牌：没注册 OAuth App 的人照样能用，逻辑没变，验一次就存。
-     * 两条路最后都落到 [GitHubAuth.save]，界面上看不出区别。
-     */
-    private fun setupGithub() {
-        b.etGithubClientId.setText(GitHubAuth.clientId(this))
-
-        b.btnGithubLogin.setOnClickListener { startDeviceLogin() }
-        b.btnGithubTokenLogin.setOnClickListener { loginWithToken() }
-
-        b.btnGithubLogout.setOnClickListener {
-            loginJob?.cancel()
-            loginJob = null
-            dismissDeviceDialog()
-            GitHubAuth.logout(this)
-            b.etGithubToken.setText("")
-            renderGithubState()
-        }
-
-        renderGithubState()
-    }
-
-    /**
-     * Device Flow 主路径。
-     *
-     * 授权码不靠用户「记住这串码再切出去」：拿到就先写进状态行，再弹一个带
-     * 「复制」和「打开浏览器」的对话框。轮询在后台协程里走，用户确认后自动完成。
-     */
-    private fun startDeviceLogin() {
-        if (githubBusy) return
-
-        val clientId = b.etGithubClientId.text.toString().trim()
-        if (clientId.isEmpty()) {
-            b.tvGithubState.text = "先填 OAuth App 的 Client ID（公开值，不是密钥）。"
-            return
-        }
-
-        githubBusy = true
-        b.btnGithubLogin.isEnabled = false
-        b.btnGithubTokenLogin.isEnabled = false
-        b.tvGithubState.text = "正在向 GitHub 申请授权码…"
-
-        loginJob = lifecycleScope.launch {
-            var ok = false
-            try {
-                val start = GitHubAuth.startDeviceLogin(clientId)
-                if (isFinishing || isDestroyed) return@launch
-
-                // 拿到码才记 Client ID：填错的不该被记住
-                GitHubAuth.saveClientId(this@SettingsActivity, clientId)
-
-                b.tvGithubState.text =
-                    "在浏览器打开 ${start.verifyUrl} ，输入授权码 ${start.userCode}（等待确认…）"
-                showDeviceCodeDialog(start)
-
-                val token = GitHubAuth.awaitToken(clientId, start)
-                if (isFinishing || isDestroyed) return@launch
-
-                b.tvGithubState.text = "授权完成，正在确认身份…"
-                val account = GitHubAuth.verify(token)
-                if (isFinishing || isDestroyed) return@launch
-
-                GitHubAuth.save(this@SettingsActivity, token, account)
-                dismissDeviceDialog()
-                ok = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isFinishing || isDestroyed) return@launch
-                dismissDeviceDialog()
-                b.tvGithubState.text = "登录失败：${e.message ?: "未知错误"}"
-            } finally {
-                loginJob = null
-                githubBusy = false
-                if (!isFinishing && !isDestroyed) {
-                    b.btnGithubLogin.isEnabled = true
-                    b.btnGithubTokenLogin.isEnabled = true
-                    if (ok) renderGithubState()
-                }
-            }
-        }
-    }
-
-    /** 备用路径：手动贴令牌。验证通过才保存，失败不留痕。 */
-    private fun loginWithToken() {
-        if (githubBusy) return
-
-        val token = b.etGithubToken.text.toString().trim()
-        if (token.isEmpty()) {
-            b.tvGithubState.text = "先把令牌贴进来再点登录。"
-            return
-        }
-
-        githubBusy = true
-        b.btnGithubLogin.isEnabled = false
-        b.btnGithubTokenLogin.isEnabled = false
-        b.tvGithubState.text = "正在向 GitHub 验证令牌…"
-
-        loginJob = lifecycleScope.launch {
-            var ok = false
-            try {
-                val account = GitHubAuth.verify(token)
-                if (isFinishing || isDestroyed) return@launch
-                GitHubAuth.save(this@SettingsActivity, token, account)
-                // 存好就清掉输入框，屏幕上不留明文令牌
-                b.etGithubToken.setText("")
-                ok = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (isFinishing || isDestroyed) return@launch
-                b.tvGithubState.text = "登录失败：${e.message ?: "未知错误"}"
-            } finally {
-                loginJob = null
-                githubBusy = false
-                if (!isFinishing && !isDestroyed) {
-                    b.btnGithubLogin.isEnabled = true
-                    b.btnGithubTokenLogin.isEnabled = true
-                    if (ok) renderGithubState()
-                }
-            }
-        }
-    }
-
-    /** 把授权码摆到眼前：能复制、能一键跳输码页，不用来回切应用手抄。 */
-    private fun showDeviceCodeDialog(start: DeviceLogin) {
-        dismissDeviceDialog()
-        val minutes = (start.expiresInSec / 60).coerceAtLeast(1)
-        deviceDialog = MaterialAlertDialogBuilder(this)
-            .setTitle("输入授权码 ${start.userCode}")
-            .setMessage(
-                "1. 打开 ${start.verifyUrl}\n" +
-                    "2. 输入授权码：${start.userCode}\n" +
-                    "3. 点 Continue 并确认授权\n\n" +
-                    "码 $minutes 分钟内有效。确认后这里会自动完成登录，不用再切回来点任何按钮。"
-            )
-            .setPositiveButton("复制授权码") { _, _ -> copyToClipboard(start.userCode) }
-            .setNeutralButton("打开浏览器") { _, _ -> openUrl(start.verifyUrl) }
-            .setNegativeButton("关闭", null)
-            .show()
-    }
-
-    private fun dismissDeviceDialog() {
-        try {
-            deviceDialog?.dismiss()
-        } catch (e: Exception) {
-            // 已经关掉了，忽略
-        }
-        deviceDialog = null
-    }
-
-    private fun copyToClipboard(text: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        if (cm == null) {
-            b.tvGithubState.text = "取不到剪贴板，手动抄一下：$text"
-            return
-        }
-        cm.setPrimaryClip(ClipData.newPlainText("GitHub 授权码", text))
-        Toast.makeText(this, "授权码已复制", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun openUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e: ActivityNotFoundException) {
-            b.tvGithubState.text = "这台设备没有可用浏览器，请手动打开 $url 并输入授权码。"
-        }
-    }
-
-    private fun renderGithubState() {
-        // 授权进行中时，状态那一行是「授权码 / 等待确认」，onResume 回来不能把它盖掉
-        val keepStatusLine = githubBusy
-
-        if (GitHubAuth.isLoggedIn(this)) {
-            val login = GitHubAuth.savedLogin(this) ?: "未知账号"
-            val name = GitHubAuth.savedName(this)
-            if (!keepStatusLine) {
-                b.tvGithubState.text =
-                    if (name.isNullOrBlank()) "已登录：@$login" else "已登录：$name (@$login)"
-            }
-            b.btnGithubLogin.text = "重新登录"
-            b.btnGithubLogout.visibility = View.VISIBLE
-            b.etGithubToken.hint = "已保存令牌，粘贴新令牌可覆盖"
-        } else {
-            if (!keepStatusLine) {
-                b.tvGithubState.text = "未登录"
-            }
-            b.btnGithubLogin.text = "用 GitHub 授权登录"
-            b.btnGithubLogout.visibility = View.GONE
-            b.etGithubToken.hint = "备用：粘贴 ghp_… 令牌"
-        }
-    }
-
-    /**
-     * 从加速页 / 系统设置返回时刷新三块状态。
-     *
-     * 加速页里改了开关或并发数，这里的一行摘要必须跟着变；
-     * 模拟位置资格可能刚在开发者选项里开过，也要重新问系统一次。
+     * 登录可能是在别的页面 / 外部浏览器里完成的，回来时状态必须重新问一遍
+     * [GitHubAuth]，而不是相信内存里记的那份。
      */
     override fun onResume() {
         super.onResume()
-        renderBoostSummary()
-        renderMockState()
         renderGithubState()
+    }
+
+    // ----------------------------------------------------------------
+    // GitHub 登录
+    // ----------------------------------------------------------------
+
+    /**
+     * GitHub 登录。
+     *
+     * 界面上只有两行：现在是哪个账号、点一下会发生什么。Client ID 和备用令牌
+     * 都收进二级对话框 —— 它们是「配一次就不再碰」的东西，摊在首页只会让人
+     * 以为必须先填才能用。
+     *
+     * 授权本身仍然是 Device Flow（理由见 [GitHubAuth] 的类注释）。
+     * 「内嵌页面」和「外部浏览器」的差别**只是那一页 GitHub 授权页在哪儿打开**，
+     * 取码、轮询、校验全在应用内完成，安装包里没有任何 client_secret。
+     */
+    private fun setupGithub() {
+        b.rowGithubAccount.setOnClickListener { showAccountDialog() }
+        b.rowGithubLogin.setOnClickListener { onLoginRowClick() }
+    }
+
+    /** 点「登录 GitHub」那一行：已登录就提示一下，没登录就选登录方式。 */
+    private fun onLoginRowClick() {
+        if (GitHubAuth.isLoggedIn(this)) {
+            toast(getString(R.string.github_already_logged))
+            return
+        }
+        withClientId { clientId -> showLoginMethodDialog(clientId) }
+    }
+
+    /**
+     * 取 OAuth Client ID：存过就直接用，没存过先让用户填一次。
+     *
+     * Client ID 不是密钥（Device Flow 只有它，没有 client_secret），但还是让用户
+     * 自己填 —— 换一个 OAuth App 就不该重装。
+     */
+    private fun withClientId(block: (String) -> Unit) {
+        val saved = GitHubAuth.clientId(this)
+        if (saved.isNotBlank()) {
+            block(saved)
+            return
+        }
+        val v = DialogTextInputBinding.inflate(layoutInflater)
+        v.etDialogInput.hint = getString(R.string.github_client_id_hint)
+        v.etDialogInput.setText("")
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.github_client_id_title)
+            .setView(v.root)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_confirm) { _, _ ->
+                val id = v.etDialogInput.text?.toString()?.trim().orEmpty()
+                if (id.length < 10) {
+                    toast(getString(R.string.github_client_id_invalid))
+                    return@setPositiveButton
+                }
+                GitHubAuth.saveClientId(this, id)
+                block(id)
+            }
+            .create()
+        dlg.show()
+    }
+
+    /** 登录方式：内嵌页面 / 外部浏览器。两条路共用同一段授权代码，只差 `embedded`。 */
+    private fun showLoginMethodDialog(clientId: String) {
+        val v = DialogLoginMethodBinding.inflate(layoutInflater)
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.github_login_title)
+            .setView(v.root)
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        v.btnLoginEmbedded.setOnClickListener {
+            dlg.dismiss()
+            startDeviceLogin(clientId, embedded = true)
+        }
+        v.btnLoginExternal.setOnClickListener {
+            dlg.dismiss()
+            startDeviceLogin(clientId, embedded = false)
+        }
+        dlg.show()
+    }
+
+    /**
+     * 账号行点开后的小面板：显示当前账号，提供「退出登录」和「改用访问令牌」。
+     *
+     * 备用令牌不放在主界面，是因为它是高级出口 —— 当用户自己的 OAuth App 配不通、
+     * 或者只想用一枚临时令牌时才会走到这里。
+     */
+    private fun showAccountDialog() {
+        val login = GitHubAuth.savedLogin(this)
+        val name = GitHubAuth.savedName(this)
+        val loggedIn = !login.isNullOrBlank()
+        val summary = if (loggedIn) {
+            getString(R.string.github_account_summary, name?.takeIf { it.isNotBlank() } ?: login!!, login)
+        } else {
+            getString(R.string.github_not_logged_in)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.github_account_title)
+            .setMessage(summary)
+            .setNeutralButton(R.string.github_use_token) { _, _ -> showTokenDialog() }
+            .setNegativeButton(R.string.action_close, null)
+            .apply {
+                if (loggedIn) {
+                    setPositiveButton(R.string.github_logout) { _, _ -> confirmLogout() }
+                } else {
+                    setPositiveButton(R.string.github_login_title) { _, _ -> onLoginRowClick() }
+                }
+            }
+            .show()
+    }
+
+    /** 退出登录前问一次：令牌一删，模块下载 / 发布都得重新授权。 */
+    private fun confirmLogout() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.github_logout_title)
+            .setMessage(R.string.github_logout_message)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.github_logout) { _, _ ->
+                loginJob?.cancel()
+                deviceDialog?.dismiss()
+                GitHubAuth.logout(this)
+                toast(getString(R.string.github_logout_done))
+                renderGithubState(null)
+            }
+            .show()
+    }
+
+    /** 直接用一枚访问令牌登录（不走向导）。 */
+    private fun showTokenDialog() {
+        val v = DialogTextInputBinding.inflate(layoutInflater)
+        v.etDialogInput.hint = getString(R.string.github_token_hint)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.github_use_token)
+            .setView(v.root)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_confirm) { _, _ ->
+                val token = v.etDialogInput.text?.toString()?.trim().orEmpty()
+                if (token.length < 20) {
+                    toast(getString(R.string.github_token_invalid))
+                    return@setPositiveButton
+                }
+                loginWithToken(token)
+            }
+            .show()
+    }
+
+    /**
+     * 令牌登录：先 [GitHubAuth.verify] 拿到账号信息，通过了才落盘。
+     *
+     * 宁可多一次网络往返，也不存一枚没验过的令牌 —— 否则用户会看到「已登录」
+     * 却在下载模块时被 401 打回来，那种状态最难排查。
+     */
+    private fun loginWithToken(token: String) {
+        if (githubBusy) return
+        githubBusy = true
+        renderGithubBusy(getString(R.string.github_token_checking))
+        loginJob = lifecycleScope.launch {
+            try {
+                val account = GitHubAuth.verify(token)
+                GitHubAuth.save(this@SettingsActivity, token, account)
+                toast(getString(R.string.github_login_done, account.login))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(getString(R.string.github_login_failed, e.message ?: "未知错误"))
+            } finally {
+                githubBusy = false
+                renderGithubState(null)
+            }
+        }
+    }
+
+    /**
+     * 发起 Device Flow 登录。
+     *
+     * @param embedded 授权页是画在应用里的 WebView 里，还是丢给系统浏览器。
+     *   两条路走的都是同一段代码：这里只负责「把那一页摆到哪儿」。
+     */
+    private fun startDeviceLogin(clientId: String, embedded: Boolean) {
+        if (githubBusy) return
+        githubBusy = true
+        renderGithubBusy(getString(R.string.github_login_starting))
+        loginJob = lifecycleScope.launch {
+            try {
+                val start = GitHubAuth.startDeviceLogin(clientId)
+                renderGithubState(start.userCode)
+                copyToClipboard(start.userCode, quiet = true)
+                if (embedded) showEmbeddedLogin(start) else openDevicePage(start)
+
+                val token = GitHubAuth.awaitToken(clientId, start)
+                val account = GitHubAuth.verify(token)
+                GitHubAuth.save(this@SettingsActivity, token, account)
+                deviceDialog?.dismiss()
+                toast(getString(R.string.github_login_done, account.login))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast(getString(R.string.github_login_failed, e.message ?: "未知错误"))
+            } finally {
+                githubBusy = false
+                deviceDialog?.dismiss()
+                deviceDialog = null
+                renderGithubState(null)
+            }
+        }
+    }
+
+    /**
+     * 内嵌授权页。
+     *
+     * WebView 里只跑 github.com 自己的设备授权页，**不做任何换令牌动作** ——
+     * 令牌是应用自己拿 device_code 去换的，所以这里不涉及密钥。
+     *
+     * 对话框一关就 `stopLoading()` + `destroy()`：WebView 留着不放等于白占
+     * 几十兆内存，而这个页面一辈子只看一次。
+     */
+    private fun showEmbeddedLogin(start: DeviceLogin) {
+        val v = DialogGithubWebBinding.inflate(layoutInflater)
+        v.tvWebHint.text = getString(R.string.github_login_code_hint)
+        v.tvWebCode.text = start.userCode
+
+        @Suppress("SetJavaScriptEnabled")
+        v.wvLogin.settings.javaScriptEnabled = true
+        v.wvLogin.settings.domStorageEnabled = true
+        v.wvLogin.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                v.webProgress.isVisible = false
+            }
+        }
+        v.wvLogin.loadUrl(devicePageUrl(start))
+
+        val dlg = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.github_login_title)
+            .setView(v.root)
+            .setNegativeButton(R.string.action_cancel) { _, _ ->
+                // 只是不轮询了，WebView 由 dismiss 统一回收
+                loginJob?.cancel()
+            }
+            .create()
+        dlg.setOnDismissListener {
+            v.wvLogin.stopLoading()
+            v.wvLogin.destroy()
+            if (deviceDialog === dlg) deviceDialog = null
+        }
+        deviceDialog = dlg
+        dlg.show()
+    }
+
+    /**
+     * 授权页地址：把 `user_code` 拼进查询串，GitHub 会自动预填授权码。
+     *
+     * 不认这个参数也不报错 —— 码已经先放进剪贴板了，用户手动粘一下即可。
+     */
+    private fun devicePageUrl(start: DeviceLogin): String {
+        val base = start.verifyUrl.ifBlank { "https://github.com/login/device" }
+        val sep = if (base.contains('?')) "&" else "?"
+        return "$base$sep" + "user_code=" + Uri.encode(start.userCode)
+    }
+
+    /** 外部浏览器登录：把授权页丢给系统，应用这边只等轮询结果。 */
+    private fun openDevicePage(start: DeviceLogin) {
+        val url = devicePageUrl(start)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            toast(getString(R.string.no_browser, url))
+        }
+    }
+
+    /** 复制到剪贴板；`quiet` 为真时不弹提示（授权码已经画在界面上了）。 */
+    private fun copyToClipboard(text: String, quiet: Boolean = false) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("github", text))
+        if (!quiet) toast(getString(R.string.net_copy_done))
+    }
+
+    private fun toast(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+    }
+
+    /** 登录过程中的中间态：文案画在行上，而不是再弹一个框。 */
+    private fun renderGithubBusy(text: String) {
+        b.tvGithubLoginTitle.text = text
+        b.tvGithubLoginSub.text = getString(R.string.github_login_busy_sub)
+    }
+
+    /**
+     * 把账号状态画到那两行上。
+     *
+     * @param pendingCode 非空表示正在等用户确认这个授权码。
+     */
+    private fun renderGithubState(pendingCode: String?) {
+        val login = GitHubAuth.savedLogin(this)
+        val name = GitHubAuth.savedName(this)
+
+        if (pendingCode != null) {
+            b.tvGithubAccount.text = getString(R.string.github_state_logged_out)
+            b.tvGithubLoginTitle.text = getString(R.string.github_login_pending_title)
+            b.tvGithubLoginSub.text = getString(R.string.github_login_pending_sub, pendingCode)
+            return
+        }
+        if (login.isNullOrBlank()) {
+            b.tvGithubAccount.text = getString(R.string.github_state_logged_out)
+            b.tvGithubLoginTitle.text = getString(R.string.github_login_title)
+            b.tvGithubLoginSub.text = getString(R.string.github_login_sub)
+            return
+        }
+        b.tvGithubAccount.text = "@$login"
+        b.tvGithubLoginTitle.text =
+            name?.takeIf { it.isNotBlank() } ?: getString(R.string.github_logged_in_title)
+        b.tvGithubLoginSub.text = getString(R.string.github_logged_in_sub, login)
     }
 
     /**
@@ -726,15 +749,5 @@ class SettingsActivity : BaseActivity() {
 
     companion object {
         const val DEV_EMAIL = "gexinggzs@163.com"
-
-        /**
-         * 记「上次填的坐标」用的小仓库。
-         *
-         * 只用来回填输入框，不参与真正的位置注入 —— 真正的注入是
-         * [MockLocation.push] 直接问系统要的，坐标存不存都不影响它是否生效。
-         */
-        private const val MOCK_PREFS = "mock_location"
-        private const val KEY_MOCK_LAT = "last_lat"
-        private const val KEY_MOCK_LON = "last_lon"
     }
 }

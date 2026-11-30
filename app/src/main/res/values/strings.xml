@@ -58,4 +58,38 @@
     <string name="net_copy_done">已复制到剪贴板</string>
     <string name="net_copy_failed">复制失败</string>
     <string name="net_copy_not_ready">数据还在读取，请稍后再试</string>
+
+    <!-- 通用按钮 -->
+    <string name="action_cancel">取消</string>
+    <string name="action_confirm">确定</string>
+    <string name="action_close">关闭</string>
+
+    <!-- GitHub 登录 -->
+    <string name="github_account_title">GitHub 账户</string>
+    <string name="github_account_summary">已登录：%1$s（@%2$s）</string>
+    <string name="github_not_logged_in">尚未登录。登录后可以使用模块下载、发布等需要身份的功能。</string>
+    <string name="github_state_logged_out">未登录</string>
+    <string name="github_logged_in_title">已登录</string>
+    <string name="github_logged_in_sub">@%1$s　·　点击可管理账号</string>
+    <string name="github_login_title">登录 GitHub</string>
+    <string name="github_login_sub">使用 GitHub 登录以使用模块下载、发布等需要身份的功能</string>
+    <string name="github_login_starting">正在联系 GitHub…</string>
+    <string name="github_login_busy_sub">请稍候，不要离开当前页面</string>
+    <string name="github_login_pending_title">正在等待 GitHub 授权…</string>
+    <string name="github_login_pending_sub">授权码 %1$s　·　在打开的页面上确认后会自动完成登录</string>
+    <string name="github_login_code_hint">在下面的页面上输入这个授权码并确认</string>
+    <string name="github_login_done">已登录 %1$s</string>
+    <string name="github_login_failed">登录失败：%1$s</string>
+    <string name="github_already_logged">GitHub 已经登录了</string>
+    <string name="github_token_checking">正在校验令牌…</string>
+    <string name="github_use_token">使用访问令牌登录</string>
+    <string name="github_token_hint">粘贴 ghp_ / github_pat_ 开头的令牌</string>
+    <string name="github_token_invalid">令牌看起来不完整，请输入完整的访问令牌</string>
+    <string name="github_logout">退出登录</string>
+    <string name="github_logout_title">退出 GitHub 登录</string>
+    <string name="github_logout_message">退出后需要重新授权才能下载或发布模块。本机保存的令牌会被删除。</string>
+    <string name="github_logout_done">已退出 GitHub 登录</string>
+    <string name="github_client_id_title">GitHub OAuth Client ID</string>
+    <string name="github_client_id_hint">粘贴 OAuth App 的 Client ID</string>
+    <string name="github_client_id_invalid">Client ID 看起来不完整，请检查后再试</string>
 </resources>

@@ -1,5 +1,6 @@
 package pk.wanloucs
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -9,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.View
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -22,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pk.wanloucs.databinding.ActivityMainBinding
 import pk.wanloucs.net.Diagnostics
+import pk.wanloucs.net.MockLocation
 import pk.wanloucs.net.NetSnapshot
 import pk.wanloucs.net.NetworkStatusReader
 import java.text.SimpleDateFormat
@@ -53,9 +56,79 @@ class MainActivity : BaseActivity() {
         setupDefaults()
         setupActions()
         setupToolbar()
+        setupMockLocation()
         registerNetworkMonitor()
         refreshStatus(silent = true)
         maybeShowDarkSyncHint()
+    }
+
+    /**
+     * 虚拟定位：写入 / 停止模拟，以及「有没有资格写」的状态提示。
+     *
+     * 资格（开发者选项里把本应用选为模拟位置信息应用）不由应用自己争取 ——
+     * 它是系统设置，用户不给就真的写不进去。所以按钮点下去先查一次，缺资格就直接说到底缺什么。
+     */
+    private fun setupMockLocation() {
+        val prefs = getSharedPreferences(MOCK_PREFS, MODE_PRIVATE)
+        prefs.getString(KEY_MOCK_LAT, null)?.let { b.etMockLat.setText(it) }
+        prefs.getString(KEY_MOCK_LON, null)?.let { b.etMockLon.setText(it) }
+
+        b.btnMockApply.setOnClickListener {
+            val latText = b.etMockLat.text.toString().trim()
+            val lonText = b.etMockLon.text.toString().trim()
+            val lat = latText.toDoubleOrNull()
+            val lon = lonText.toDoubleOrNull()
+            if (lat == null || lon == null) {
+                b.tvMockState.text = "纬度和经度都要填数字，例如 39.9087 / 116.3974"
+                return@setOnClickListener
+            }
+            if (!MockLocation.isSelected(this)) {
+                b.tvMockState.text = "系统还没把本应用设为「模拟位置信息应用」。\n" +
+                    "开发者选项 → 选择模拟位置信息应用 → 选上本应用，再回来点一次。"
+                return@setOnClickListener
+            }
+            val error = MockLocation.push(this, lat, lon)
+            if (error == null) {
+                prefs.edit()
+                    .putString(KEY_MOCK_LAT, latText)
+                    .putString(KEY_MOCK_LON, lonText)
+                    .apply()
+                b.tvMockState.text = String.format(
+                    Locale.US,
+                    "已写入 %.4f, %.4f（GPS 与网络定位两个通道都写了）",
+                    lat,
+                    lon
+                )
+            } else {
+                b.tvMockState.text = "写入失败：$error"
+            }
+        }
+        b.btnMockClear.setOnClickListener {
+            MockLocation.clear(this)
+            b.tvMockState.text = "已停止模拟，位置回到系统真实值。"
+        }
+        b.btnMockDevOptions.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            } catch (e: ActivityNotFoundException) {
+                b.tvMockState.text = "这台设备没有开发者选项页面入口，请手动到系统设置里找。"
+            }
+        }
+        renderMockState()
+    }
+
+    /** 从开发者选项返回时，资格可能刚被勾上 / 撤销，重新问系统一次。 */
+    override fun onResume() {
+        super.onResume()
+        renderMockState()
+    }
+
+    private fun renderMockState() {
+        b.tvMockState.text = if (MockLocation.isSelected(this)) {
+            "已获得模拟位置资格，可以写入坐标。"
+        } else {
+            "尚未获得模拟位置资格：需要到开发者选项里把本应用选为「模拟位置信息应用」。"
+        }
     }
 
     /**
@@ -528,5 +601,15 @@ class MainActivity : BaseActivity() {
         private const val DEFAULT_PORT = 443
         private const val DEFAULT_URL = "https://www.baidu.com"
         private const val MAX_LOG_CHARS = 120_000
+
+        /**
+         * 记「上次填的坐标」用的小仓库。
+         *
+         * 只用来回填输入框，不参与真正的位置注入 —— 真正的注入是
+         * [MockLocation.push] 直接问系统要的，坐标存不存都不影响它是否生效。
+         */
+        private const val MOCK_PREFS = "mock_location"
+        private const val KEY_MOCK_LAT = "last_lat"
+        private const val KEY_MOCK_LON = "last_lon"
     }
 }

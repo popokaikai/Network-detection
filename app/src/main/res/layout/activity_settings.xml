@@ -42,9 +42,141 @@
                 android:paddingHorizontal="14dp"
                 android:paddingTop="4dp">
 
+                <!-- ============ 账号 ============ -->
+                <!--
+                    做成「分组标题 + 两行可点列表」而不是一堆输入框：
+                    列表项只回答两件事 —— 现在是哪个账号、点了会发生什么。
+                    Client ID、备用令牌这些只在用到时才弹出来，不占版面。
+                -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/GlassCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingTop="12dp"
+                        android:paddingBottom="6dp">
+
+                        <TextView
+                            style="@style/SectionLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="14dp"
+                            android:text="账号" />
+
+                        <LinearLayout
+                            android:id="@+id/rowGithubAccount"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="👤"
+                                android:textSize="18sp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="GitHub 账户"
+                                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+                                <TextView
+                                    android:id="@+id/tvGithubAccount"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:singleLine="true"
+                                    android:text="未登录"
+                                    android:textAppearance="?attr/textAppearanceBodySmall"
+                                    android:textColor="?attr/colorOnSurfaceVariant"
+                                    tools:text="未登录" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="›"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:textSize="20sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/rowGithubLogin"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="56dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="14dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="→"
+                                android:textColor="?attr/colorPrimary"
+                                android:textSize="18sp" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="14dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvGithubLoginTitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="登录 GitHub"
+                                    android:textAppearance="?attr/textAppearanceTitleSmall" />
+
+                                <TextView
+                                    android:id="@+id/tvGithubLoginSub"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="使用 GitHub 登录以使用模块下载、发布等需要身份的功能"
+                                    android:textAppearance="?attr/textAppearanceBodySmall"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:text="›"
+                                android:textColor="?attr/colorOnSurfaceVariant"
+                                android:textSize="20sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
                 <!-- ============ 外观 ============ -->
                 <com.google.android.material.card.MaterialCardView
                     style="@style/GlassCard"
+                    android:layout_marginTop="10dp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
 
@@ -177,256 +309,8 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- ============ 数据加速 ============ -->
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/GlassCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
 
-                        <TextView
-                            style="@style/SectionLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="数据加速" />
-
-                        <TextView
-                            android:id="@+id/tvBoostSummary"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:lineSpacingMultiplier="1.25"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="11.5sp"
-                            tools:text="并发下载：已关闭" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnBoost"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="10dp"
-                            android:text="进入数据加速"
-                            android:textSize="13sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- ============ 虚拟定位 ============ -->
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/GlassCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <TextView
-                            style="@style/SectionLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="虚拟定位（测试用）" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:lineSpacingMultiplier="1.25"
-                            android:text="应用不能伪造 GPS 信号。系统只留了一个正经通道：你先在「开发者选项 → 选择模拟位置信息应用」里把本应用选上，这里写入的坐标才会生效；没选上时点「应用坐标」会直接告诉你缺这一步。"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="11.5sp" />
-
-                        <TextView
-                            android:id="@+id/tvMockState"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:lineSpacingMultiplier="1.2"
-                            android:textColor="?attr/colorPrimary"
-                            android:textSize="11.5sp"
-                            tools:text="尚未获得模拟位置资格" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
-
-                            <EditText
-                                android:id="@+id/etMockLat"
-                                android:layout_width="0dp"
-                                android:layout_height="44dp"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_log"
-                                android:hint="纬度 如 39.9087"
-                                android:importantForAutofill="no"
-                                android:inputType="numberDecimal|numberSigned"
-                                android:paddingHorizontal="10dp"
-                                android:textColor="?attr/colorOnSurface"
-                                android:textColorHint="?attr/colorOnSurfaceVariant"
-                                android:textSize="13sp" />
-
-                            <EditText
-                                android:id="@+id/etMockLon"
-                                android:layout_width="0dp"
-                                android:layout_height="44dp"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_log"
-                                android:hint="经度 如 116.3974"
-                                android:importantForAutofill="no"
-                                android:inputType="numberDecimal|numberSigned"
-                                android:paddingHorizontal="10dp"
-                                android:textColor="?attr/colorOnSurface"
-                                android:textColorHint="?attr/colorOnSurfaceVariant"
-                                android:textSize="13sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnMockApply"
-                                style="@style/Widget.Material3.Button.TonalButton"
-                                android:layout_width="0dp"
-                                android:layout_height="44dp"
-                                android:layout_weight="1"
-                                android:text="应用坐标"
-                                android:textSize="13sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnMockClear"
-                                style="?attr/materialButtonOutlinedStyle"
-                                android:layout_width="0dp"
-                                android:layout_height="44dp"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:text="停止模拟"
-                                android:textSize="13sp" />
-                        </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnMockDevOptions"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="40dp"
-                            android:layout_marginTop="8dp"
-                            android:text="打开开发者选项"
-                            android:textSize="12.5sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- ============ GitHub 登录 ============ -->
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/GlassCard"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <TextView
-                            style="@style/SectionLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="GitHub 登录" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:lineSpacingMultiplier="1.25"
-                            android:text="走 OAuth 的 Device Flow：App 向 GitHub 要一个 8 位授权码，你在浏览器里输入确认就行，全程没有 client_secret，也不内嵌任何网页。需要先注册一个 OAuth App（GitHub → Settings → Developer settings → OAuth Apps，勾上 Enable Device Flow），把它的 Client ID 填在下面 —— Client ID 是公开值，不是密钥。没有 OAuth App 时，也可以直接贴一个个人访问令牌。令牌只存本机私有目录，仅用于向 api.github.com 验证一次身份，不会上传到任何地方。"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:textSize="11.5sp" />
-
-                        <TextView
-                            android:id="@+id/tvGithubState"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:lineSpacingMultiplier="1.2"
-                            android:textColor="?attr/colorPrimary"
-                            android:textSize="11.5sp"
-                            tools:text="未登录" />
-
-                        <EditText
-                            android:id="@+id/etGithubClientId"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            android:background="@drawable/bg_log"
-                            android:fontFamily="monospace"
-                            android:hint="OAuth App 的 Client ID（公开值）"
-                            android:importantForAutofill="no"
-                            android:inputType="textVisiblePassword"
-                            android:maxLines="1"
-                            android:paddingHorizontal="10dp"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            android:textSize="12.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnGithubLogin"
-                            style="@style/Widget.Material3.Button.TonalButton"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            android:text="用 GitHub 授权登录"
-                            android:textSize="13sp" />
-
-                        <EditText
-                            android:id="@+id/etGithubToken"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            android:background="@drawable/bg_log"
-                            android:hint="备用：粘贴 ghp_… 令牌"
-                            android:importantForAutofill="no"
-                            android:inputType="textVisiblePassword"
-                            android:maxLines="1"
-                            android:paddingHorizontal="10dp"
-                            android:textColor="?attr/colorOnSurface"
-                            android:textColorHint="?attr/colorOnSurfaceVariant"
-                            android:textSize="12.5sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnGithubTokenLogin"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            android:text="用令牌登录"
-                            android:textSize="13sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnGithubLogout"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="match_parent"
-                            android:layout_height="44dp"
-                            android:layout_marginTop="8dp"
-                            android:text="退出登录"
-                            android:textSize="13sp"
-                            android:visibility="gone"
-                            tools:visibility="visible" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
                 <!-- ============ 开发者 ============ -->
                 <com.google.android.material.card.MaterialCardView

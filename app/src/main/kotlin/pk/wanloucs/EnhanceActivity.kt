@@ -1,5 +1,6 @@
 package pk.wanloucs
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -12,6 +13,7 @@ import kotlinx.coroutines.withContext
 import pk.wanloucs.databinding.ActivityEnhanceBinding
 import pk.wanloucs.databinding.DialogContentBinding
 import pk.wanloucs.databinding.ItemEnhanceModuleBinding
+import pk.wanloucs.net.BoostPrefs
 import pk.wanloucs.net.BuiltinCatalog
 import pk.wanloucs.net.EnhanceModule
 import pk.wanloucs.net.EnhanceParser
@@ -91,6 +93,7 @@ class EnhanceActivity : BaseActivity() {
         b.btnSaveUrl.setOnClickListener { saveUrl(announce = true) }
         b.btnFetch.setOnClickListener { fetchManifest() }
         b.btnCatalog.setOnClickListener { syncCatalog(manual = true) }
+        setupBoost()
 
         // 输入即过滤：只在内存里筛，不发请求
         b.etSearch.doAfterTextChanged { editable ->
@@ -112,6 +115,39 @@ class EnhanceActivity : BaseActivity() {
         // 离开页面时把"正在忙"放掉，回来还能接着点
         busy = false
         catalogBusy = false
+    }
+
+    /** 从加速页返回时，那张卡上的一行摘要要跟着改。 */
+    override fun onResume() {
+        super.onResume()
+        renderBoostSummary()
+    }
+
+    // ------------------------------------------------------------ 数据加速
+
+    /**
+     * 数据加速入口。
+     *
+     * 这个页面只放「入口 + 一行现状」，开关和测速都在 [BoostActivity] 里 ——
+     * 不把整页控件搬进来，避免把一个模块页变成两个功能页拼在一起。
+     */
+    private fun setupBoost() {
+        b.btnBoost.setOnClickListener {
+            startActivity(Intent(this, BoostActivity::class.java))
+        }
+        renderBoostSummary()
+    }
+
+    /** 把并发下载的当前状态画成一行字。开关只在加速页改，这里只读。 */
+    private fun renderBoostSummary() {
+        val enabled = BoostPrefs.enabled(this)
+        val conns = BoostPrefs.conns(this)
+        b.tvBoostSummary.text = when {
+            enabled && conns > 1 ->
+                "并发分段下载：已开启（$conns 路）。下载更新包时会拆段并行取，再按顺序拼回整包。"
+            enabled -> "并发分段下载：已开启，但并发数是 1，实际仍是单连接下载。"
+            else -> "并发分段下载：已关闭。更新包走单连接下载。"
+        }
     }
 
     // ------------------------------------------------------------ 合并成一张表
