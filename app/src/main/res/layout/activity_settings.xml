@@ -33,7 +33,7 @@
             android:layout_weight="1"
             android:clipToPadding="false"
             android:fillViewport="true"
-            android:paddingBottom="24dp">
+            android:paddingBottom="112dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -174,6 +174,232 @@
                             android:layout_marginTop="8dp"
                             android:text="网络增强模块"
                             android:textSize="13sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ============ 数据加速 ============ -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/GlassCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <TextView
+                            style="@style/SectionLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="数据加速" />
+
+                        <TextView
+                            android:id="@+id/tvBoostSummary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.25"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="11.5sp"
+                            tools:text="并发下载：已关闭" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnBoost"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="10dp"
+                            android:text="进入数据加速"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ============ 虚拟定位 ============ -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/GlassCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <TextView
+                            style="@style/SectionLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="虚拟定位（测试用）" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.25"
+                            android:text="应用不能伪造 GPS 信号。系统只留了一个正经通道：你先在「开发者选项 → 选择模拟位置信息应用」里把本应用选上，这里写入的坐标才会生效；没选上时点「应用坐标」会直接告诉你缺这一步。"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvMockState"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.2"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="11.5sp"
+                            tools:text="尚未获得模拟位置资格" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <EditText
+                                android:id="@+id/etMockLat"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_log"
+                                android:hint="纬度 如 39.9087"
+                                android:importantForAutofill="no"
+                                android:inputType="numberDecimal|numberSigned"
+                                android:paddingHorizontal="10dp"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textColorHint="?attr/colorOnSurfaceVariant"
+                                android:textSize="13sp" />
+
+                            <EditText
+                                android:id="@+id/etMockLon"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_log"
+                                android:hint="经度 如 116.3974"
+                                android:importantForAutofill="no"
+                                android:inputType="numberDecimal|numberSigned"
+                                android:paddingHorizontal="10dp"
+                                android:textColor="?attr/colorOnSurface"
+                                android:textColorHint="?attr/colorOnSurfaceVariant"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnMockApply"
+                                style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_weight="1"
+                                android:text="应用坐标"
+                                android:textSize="13sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnMockClear"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:text="停止模拟"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnMockDevOptions"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="40dp"
+                            android:layout_marginTop="8dp"
+                            android:text="打开开发者选项"
+                            android:textSize="12.5sp" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- ============ GitHub 登录 ============ -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/GlassCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="14dp">
+
+                        <TextView
+                            style="@style/SectionLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="GitHub 登录" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.25"
+                            android:text="走访问令牌（PAT）而不是网页授权：OAuth 的 client_secret 一旦放进 APK 就等于公开，本项目不放任何密钥。你在 GitHub → Settings → Developer settings → Personal access tokens 生成一个细粒度令牌贴进来即可，只需读权限。令牌只存本机私有目录，仅用于验证身份时向 api.github.com 发一次请求，不会上传到任何地方。"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="11.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvGithubState"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:lineSpacingMultiplier="1.2"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="11.5sp"
+                            tools:text="未登录" />
+
+                        <EditText
+                            android:id="@+id/etGithubToken"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:background="@drawable/bg_log"
+                            android:hint="ghp_… 或 github_pat_…"
+                            android:importantForAutofill="no"
+                            android:inputType="textVisiblePassword"
+                            android:maxLines="1"
+                            android:paddingHorizontal="10dp"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textColorHint="?attr/colorOnSurfaceVariant"
+                            android:textSize="12.5sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGithubLogin"
+                            style="@style/Widget.Material3.Button.TonalButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:text="登录"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnGithubLogout"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:layout_marginTop="8dp"
+                            android:text="退出登录"
+                            android:textSize="13sp"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -402,5 +628,14 @@
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
     </LinearLayout>
+
+    <!-- 设置已经从二级页升级成胶囊里的一格（中间），因此这里也要有导航栏 -->
+    <pk.wanloucs.GlassNavBar
+        android:id="@+id/glassNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginHorizontal="18dp"
+        android:layout_marginBottom="18dp" />
 
 </FrameLayout>

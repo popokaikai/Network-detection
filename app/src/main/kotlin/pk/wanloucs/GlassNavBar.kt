@@ -31,12 +31,13 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 胶囊导航的四个入口页。
- * 顺序即胶囊内从左到右的排列顺序。
+ * 胶囊导航的五个入口页。
+ * 顺序即胶囊内从左到右的排列顺序，设置固定在最中间。
  */
 enum class NavTab(val title: String, val glyph: String, val target: Class<out Activity>) {
     DETECT("检测", "⚡", MainActivity::class.java),
     SATELLITE("卫星", "🛰", SatelliteActivity::class.java),
+    SETTINGS("设置", "⚙", SettingsActivity::class.java),
     NR5G("5G-A", "5G", Nr5gActivity::class.java),
     WIFI("WiFi", "📶", WifiActivity::class.java)
 }

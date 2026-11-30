@@ -31,7 +31,7 @@
     <string name="update_retry">重试</string>
     <string name="update_download">下载 %1$s</string>
     <string name="update_checking">正在连接更新服务器…</string>
-    <string name="update_source_hint">更新源二选一。选中的那条连不上就直接报错，不会自动换成另一条 —— 否则界面上显示的版本号其实来自另一个仓库，出问题时对不上账。</string>
+    <string name="update_source_hint">更新源二选一。选中的那条连不上时会自动改走另一条，界面上会写明这次结果实际来自哪个仓库 —— 不会出现「显示 Gitee、其实是 GitHub 查到的」这种对不上账的情况。</string>
     <string name="update_route_gitee">Gitee（国内通常更快）</string>
     <string name="update_route_github">GitHub</string>
     <string name="update_route_switched">已切换到 %1$s</string>
@@ -39,13 +39,16 @@
     <string name="update_via">（经 %1$s）</string>
     <string name="update_available">发现新版本 %1$s</string>
     <string name="update_no_url">（暂无下载地址，请联系开发者获取）</string>
-    <string name="update_failed_switch">检查失败：%1$s。可以在上面切到 %2$s再试。</string>
+    <string name="update_failed_switch">两条线路都没查通：%1$s。稍后再试，或者在上面换成 %2$s。</string>
     <string name="update_downloading">正在下载更新包…</string>
     <string name="update_download_info">%1$s / %2$s　·　%3$s　·　剩余 %4$s</string>
     <string name="update_download_info_unknown">已下载 %1$s　·　%2$s</string>
+    <string name="update_download_verifying">下载完成，正在校验安装包完整性…</string>
     <string name="update_download_done">下载完成，正在打开安装器…</string>
     <string name="update_download_failed">下载失败：%1$s</string>
     <string name="update_install_blocked">请先在系统设置里允许本应用「安装未知应用」，再回来点下载。</string>
+    <string name="update_switched_note">（选中的源没连上，已自动改用 %1$s）</string>
+    <string name="update_hash_mismatch">下载到的包校验不通过：SHA-256 与清单里声明的对不上，已删除该文件。可能是下载链路被替换，或者清单里的 sha256 写错了。</string>
     <string name="no_browser">没有可打开该链接的应用，请手动访问：%1$s</string>
 
     <!-- 网络详情 -->

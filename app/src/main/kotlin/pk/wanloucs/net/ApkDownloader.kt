@@ -3,13 +3,16 @@ package pk.wanloucs.net
 import android.content.Context
 import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -59,6 +62,9 @@ object ApkDownloader {
 
     /** 采样间隔：太密会刷爆主线程，太疏波浪会一跳一跳。 */
     private const val SAMPLE_MS = 150L
+
+    /** 小于这个体积就别分段了：握手与拼接的开销会吃掉并发带来的全部收益。 */
+    private const val MIN_SEGMENT_TOTAL = 1_000_000L
 
     /**
      * 下载 [url] 到应用私有目录（`Android/data/<包名>/files/update/`）。
@@ -158,6 +164,190 @@ object ApkDownloader {
                 // ignore
             }
         }
+    }
+
+    /**
+     * 优先走「多连接分段下载」，条件不满足时自动退回单连接 [download]。
+     *
+     * 什么时候不并发：
+     *
+     *  - 用户在数据加速页关了开关，或者路数设成 1；
+     *  - 服务端不认 `Range`（没有 206 / 没有 Content-Range）—— 硬并发只会把整个文件重复下 N 遍；
+     *  - 文件太小（< 1 MB）：分段收益不如握手开销。
+     *
+     * 分段不往同一个文件里 seek 写，而是**每段各写自己的临时文件**，最后顺序拼成一个整包。
+     * 这样并发之间没有共享写指针，不需要锁；坏处是多一次本地拷贝，11 MB 的包可以忽略。
+     */
+    suspend fun downloadFast(
+        context: Context,
+        url: String,
+        fileName: String = "update.apk",
+        onProgress: (DownloadProgress) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        val lanes = BoostPrefs.conns(context)
+        if (!BoostPrefs.enabled(context) || lanes <= 1) {
+            return@withContext download(context, url, fileName, onProgress)
+        }
+
+        val total = probeRange(url)
+        if (total == null || total < MIN_SEGMENT_TOTAL) {
+            return@withContext download(context, url, fileName, onProgress)
+        }
+
+        val base = context.getExternalFilesDir(null) ?: context.filesDir
+        val dir = File(base, "update").apply { mkdirs() }
+        val target = File(dir, fileName)
+        val parts = (0 until lanes).map { File(dir, "$fileName.part$it") }
+
+        var done = 0L
+        var speed = 0L
+        var windowStart = SystemClock.elapsedRealtime()
+        var windowBytes = 0L
+        var lastPush = windowStart
+        // 进度汇总的锁：N 条连接同时往 done 上累加，必须串行化，否则统计会丢数
+        val lock = Any()
+
+        try {
+            val per = total / lanes
+            coroutineScope {
+                parts.forEachIndexed { index, file ->
+                    launch(Dispatchers.IO) {
+                        val start = per * index
+                        val end = if (index == lanes - 1) total - 1 else per * (index + 1) - 1
+                        fetchRange(url, start, end, file) { n ->
+                            synchronized(lock) {
+                                done += n
+                                windowBytes += n
+                                val now = SystemClock.elapsedRealtime()
+                                val elapsed = now - windowStart
+                                if (elapsed >= SAMPLE_MS) {
+                                    val instant = windowBytes * 1000L / elapsed.coerceAtLeast(1L)
+                                    speed = if (speed <= 0L) instant else (speed * 2L + instant) / 3L
+                                    windowStart = now
+                                    windowBytes = 0L
+                                }
+                                if (now - lastPush >= SAMPLE_MS) {
+                                    lastPush = now
+                                    onProgress(DownloadProgress(done, total, speed))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 顺序拼接：段是按 0..n-1 排的，直接首尾相接就是原文件
+            target.delete()
+            target.outputStream().use { out ->
+                parts.forEach { part ->
+                    part.inputStream().use { input -> input.copyTo(out, BUFFER_SIZE) }
+                }
+                out.flush()
+            }
+
+            val size = target.length()
+            if (size != total) throw DownloadException("下载不完整：$size / $total 字节")
+            onProgress(DownloadProgress(size, total, speed))
+            target
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        } finally {
+            parts.forEach { it.delete() }
+        }
+    }
+
+    /**
+     * 试探服务端是否支持分段：只请求 `bytes=0-0`，看是否回 206 以及 Content-Range 里的总长。
+     * 返回 null 表示「不支持 / 说不清」，调用方退回单连接。
+     */
+    private fun probeRange(url: String): Long? {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("Range", "bytes=0-0")
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL) return null
+            // Content-Range: bytes 0-0/11886217
+            conn.getHeaderField("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+        } catch (e: Exception) {
+            null
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+    }
+
+    /** 取一段并写进独立文件；每读到一块就回调一次字节数，供调用方汇总进度。 */
+    private fun fetchRange(
+        url: String,
+        start: Long,
+        end: Long,
+        out: File,
+        onBytes: (Int) -> Unit
+    ) {
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("Range", "bytes=$start-$end")
+                setRequestProperty("Accept", "application/octet-stream")
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            val code = conn.responseCode
+            // 206 才是我们要的那一段；个别服务端对 Range 请求回 200（整包），
+            // 那种情况如果硬写会把同一份数据写进每一段，所以直接判失败，交给上层退回单连接
+            if (code != HttpURLConnection.HTTP_PARTIAL) {
+                throw DownloadException("服务端不支持分段（HTTP $code）")
+            }
+            out.delete()
+            conn.inputStream.use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        onBytes(n)
+                    }
+                    output.flush()
+                }
+            }
+        } finally {
+            try {
+                conn?.disconnect()
+            } catch (e: Exception) {
+                // ignore
+            }
+        }
+    }
+
+    /** 计算文件的 SHA-256，小写十六进制。清单里声明了 sha256 时用它校验下载到的包。 */
+    fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        val bytes = digest.digest()
+        val sb = StringBuilder(bytes.size * 2)
+        for (b in bytes) sb.append(String.format(Locale.US, "%02x", b.toInt() and 0xff))
+        return sb.toString()
     }
 
     /** 1024 进制，保留一位小数；1 MB 以下换成 KB，免得出现「0.0 MB/s」。 */

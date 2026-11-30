@@ -71,11 +71,17 @@
             android:exported="false"
             android:parentActivityName=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden" />
-
         <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:parentActivityName=".MainActivity" />
+
+        <!-- 数据加速：只做并发分段下载的开关与实测，不改系统网络参数 -->
+        <activity
+            android:name=".BoostActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".LegalActivity"

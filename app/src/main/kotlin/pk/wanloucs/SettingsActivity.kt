@@ -14,16 +14,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import pk.wanloucs.databinding.ActivitySettingsBinding
 import pk.wanloucs.net.ApkDownloader
+import pk.wanloucs.net.BoostPrefs
 import pk.wanloucs.net.DownloadProgress
+import pk.wanloucs.net.GitHubAuth
+import pk.wanloucs.net.MockLocation
 import pk.wanloucs.net.UpdateChecker
 import pk.wanloucs.net.UpdateResult
 import java.io.File
+import java.util.Locale
 
 /**
- * 设置页（二级子页）。
+ * 设置页（胶囊导航正中一格）。
  *
- * 页面只做四件事：调整外观、展示开发者联系方式、进入法律条款、展示版本并手动检查更新。
- * 除「检查更新」与「下载更新包」被用户主动点击时，运行时不联网。
+ * 内容分三类：外观、二级页快捷入口、三块「带状态的小功能」（数据加速、虚拟定位、GitHub 登录），
+ * 以及开发者联系方式、法律条款、版本与更新。
+ *
+ * 三块小功能都只在这里放「现状一行 + 入口/开关」，具体操作各自收在
+ * [BoostActivity] / 系统开发者选项里 —— 设置页不做成第二个功能页。
+ *
+ * 除用户主动点击「检查更新」「下载」「验证令牌」「测速」时，运行时不联网。
  */
 class SettingsActivity : BaseActivity() {
 
@@ -38,8 +47,19 @@ class SettingsActivity : BaseActivity() {
     /** 已在「发现新版本」状态下拿到的下载地址，非空时按钮变成「下载」。 */
     private var pendingDownloadUrl: String? = null
 
+    /**
+     * 清单里声明的整包 SHA-256（小写十六进制）。
+     *
+     * 为 null 表示这一版清单没声明 —— 那就跳过校验，而不是「校验失败」：
+     * 校验是加分项，没有它只是少一道保险，不该让用户下载不了新版本。
+     */
+    private var pendingSha256: String? = null
+
     /** 下载协程；页面销毁或用户切源时取消，避免往已经没了的界面上发进度。 */
     private var downloadJob: Job? = null
+
+    /** 正在验证 GitHub 令牌的标记，挡住连点。 */
+    private var githubBusy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,11 +68,16 @@ class SettingsActivity : BaseActivity() {
 
         // 二级页不做入场动画（全应用取消切页动画），直接显示完整内容。
 
-        // 二级页：左上角返回箭头直接结束当前页，交还给上一个页面
+        // 设置现在是胶囊里的正中一格：声明自己是哪一格，胶囊才会停在中间。
+        // 返回箭头保留 —— 从其他页面绕进来（例如从加速页返回）时仍然需要一条退路。
+        b.glassNav.setCurrent(NavTab.SETTINGS)
         b.toolbar.setNavigationOnClickListener { finish() }
 
         setupAppearance()
         setupShortcuts()
+        setupBoost()
+        setupMockLocation()
+        setupGithub()
         setupUpdate()
 
         b.tvDevName.text = getString(R.string.dev_name)
@@ -124,6 +149,180 @@ class SettingsActivity : BaseActivity() {
     }
 
     /**
+     * 数据加速入口。
+     *
+     * 设置页只放「入口 + 一行现状」，开关和测速都在 [BoostActivity] 里 ——
+     * 不把整页控件搬进设置，避免这里变成第二个功能页。
+     */
+    private fun setupBoost() {
+        b.btnBoost.setOnClickListener {
+            startActivity(Intent(this, BoostActivity::class.java))
+        }
+        renderBoostSummary()
+    }
+
+    /** 把并发下载的当前状态画成一行字。开关只在加速页改，这里只读。 */
+    private fun renderBoostSummary() {
+        val enabled = BoostPrefs.enabled(this)
+        val conns = BoostPrefs.conns(this)
+        b.tvBoostSummary.text = when {
+            enabled && conns > 1 ->
+                "并发分段下载：已开启（$conns 路）。下载更新包时会拆段并行取，再按顺序拼回整包。"
+
+            enabled -> "并发分段下载：已开启，但并发数是 1，实际仍是单连接下载。"
+            else -> "并发分段下载：已关闭。更新包走单连接下载。"
+        }
+    }
+
+    /**
+     * 虚拟定位：写入 / 停止模拟，以及「有没有资格写」的状态提示。
+     *
+     * 资格（开发者选项里把本应用选为模拟位置信息应用）不由应用自己争取 ——
+     * 它是系统设置，用户不给就真的写不进去。所以按钮点下去先查一次，缺资格就直接说到底缺什么。
+     */
+    private fun setupMockLocation() {
+        val prefs = getSharedPreferences(MOCK_PREFS, MODE_PRIVATE)
+        prefs.getString(KEY_MOCK_LAT, null)?.let { b.etMockLat.setText(it) }
+        prefs.getString(KEY_MOCK_LON, null)?.let { b.etMockLon.setText(it) }
+
+        b.btnMockApply.setOnClickListener {
+            val latText = b.etMockLat.text.toString().trim()
+            val lonText = b.etMockLon.text.toString().trim()
+            val lat = latText.toDoubleOrNull()
+            val lon = lonText.toDoubleOrNull()
+            if (lat == null || lon == null) {
+                b.tvMockState.text = "纬度和经度都要填数字，例如 39.9087 / 116.3974"
+                return@setOnClickListener
+            }
+            if (!MockLocation.isSelected(this)) {
+                b.tvMockState.text = "系统还没把本应用设为「模拟位置信息应用」。\n" +
+                    "开发者选项 → 选择模拟位置信息应用 → 选上本应用，再回来点一次。"
+                return@setOnClickListener
+            }
+            val error = MockLocation.push(this, lat, lon)
+            if (error == null) {
+                prefs.edit()
+                    .putString(KEY_MOCK_LAT, latText)
+                    .putString(KEY_MOCK_LON, lonText)
+                    .apply()
+                b.tvMockState.text = String.format(
+                    Locale.US,
+                    "已写入 %.4f, %.4f（GPS 与网络定位两个通道都写了）",
+                    lat,
+                    lon
+                )
+            } else {
+                b.tvMockState.text = "写入失败：$error"
+            }
+        }
+
+        b.btnMockClear.setOnClickListener {
+            MockLocation.clear(this)
+            b.tvMockState.text = "已停止模拟，位置回到系统真实值。"
+        }
+
+        b.btnMockDevOptions.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            } catch (e: ActivityNotFoundException) {
+                b.tvMockState.text = "这台设备没有开发者选项页面入口，请手动到系统设置里找。"
+            }
+        }
+
+        renderMockState()
+    }
+
+    private fun renderMockState() {
+        b.tvMockState.text = if (MockLocation.isSelected(this)) {
+            "已获得模拟位置资格，可以写入坐标。"
+        } else {
+            "尚未获得模拟位置资格：需要到开发者选项里把本应用选为「模拟位置信息应用」。"
+        }
+    }
+
+    /**
+     * GitHub 登录（令牌方式）。
+     *
+     * 流程只有一句话：把令牌发给 api.github.com 验一次身份，通过就把令牌存进应用私有
+     * SharedPreferences 并把输入框里的明文擦掉。失败不做任何保存。
+     */
+    private fun setupGithub() {
+        b.btnGithubLogin.setOnClickListener {
+            if (githubBusy) return@setOnClickListener
+            val token = b.etGithubToken.text.toString().trim()
+            if (token.isEmpty()) {
+                b.tvGithubState.text = "先把令牌贴进来再点登录。"
+                return@setOnClickListener
+            }
+
+            githubBusy = true
+            b.btnGithubLogin.isEnabled = false
+            b.tvGithubState.text = "正在向 GitHub 验证令牌…"
+
+            lifecycleScope.launch {
+                var ok = false
+                try {
+                    val account = GitHubAuth.verify(token)
+                    if (isFinishing || isDestroyed) return@launch
+                    GitHubAuth.save(this@SettingsActivity, token, account)
+                    // 存好就清掉输入框，屏幕上不留明文令牌
+                    b.etGithubToken.setText("")
+                    ok = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (isFinishing || isDestroyed) return@launch
+                    b.tvGithubState.text = "登录失败：${e.message ?: "未知错误"}"
+                } finally {
+                    githubBusy = false
+                    if (!isFinishing && !isDestroyed) {
+                        b.btnGithubLogin.isEnabled = true
+                        if (ok) renderGithubState()
+                    }
+                }
+            }
+        }
+
+        b.btnGithubLogout.setOnClickListener {
+            GitHubAuth.logout(this)
+            b.etGithubToken.setText("")
+            renderGithubState()
+        }
+
+        renderGithubState()
+    }
+
+    private fun renderGithubState() {
+        if (GitHubAuth.isLoggedIn(this)) {
+            val login = GitHubAuth.savedLogin(this) ?: "未知账号"
+            val name = GitHubAuth.savedName(this)
+            b.tvGithubState.text =
+                if (name.isNullOrBlank()) "已登录：@$login" else "已登录：$name (@$login)"
+            b.btnGithubLogin.text = "重新登录"
+            b.btnGithubLogout.visibility = View.VISIBLE
+            b.etGithubToken.hint = "已保存令牌，粘贴新令牌可覆盖"
+        } else {
+            b.tvGithubState.text = "未登录"
+            b.btnGithubLogin.text = "登录"
+            b.btnGithubLogout.visibility = View.GONE
+            b.etGithubToken.hint = "ghp_… 或 github_pat_…"
+        }
+    }
+
+    /**
+     * 从加速页 / 系统设置返回时刷新三块状态。
+     *
+     * 加速页里改了开关或并发数，这里的一行摘要必须跟着变；
+     * 模拟位置资格可能刚在开发者选项里开过，也要重新问系统一次。
+     */
+    override fun onResume() {
+        super.onResume()
+        renderBoostSummary()
+        renderMockState()
+        renderGithubState()
+    }
+
+    /**
      * 更新检查与下载。
      *
      * 更新源是**二选一**：单选按钮决定走 Gitee 还是 GitHub，选中的那条不通就
@@ -152,6 +351,7 @@ class SettingsActivity : BaseActivity() {
             // 版本号、却从 B 下载」这种对不上账的中间状态
             downloadJob?.cancel()
             pendingDownloadUrl = null
+            pendingSha256 = null
             if (!downloading) {
                 b.btnCheckUpdate.text = getString(R.string.update_button)
                 b.tvUpdateStatus.visibility = View.GONE
@@ -173,6 +373,7 @@ class SettingsActivity : BaseActivity() {
         if (checking || downloading) return
         checking = true
         pendingDownloadUrl = null
+        pendingSha256 = null
         b.btnCheckUpdate.isEnabled = false
         b.btnCheckUpdate.text = getString(R.string.update_checking_button)
         b.downloadPanel.visibility = View.GONE
@@ -193,11 +394,14 @@ class SettingsActivity : BaseActivity() {
                     // 带上「这条结果是从哪条线路查到的」，出问题时不用猜网络
                     b.tvUpdateStatus.text =
                         getString(R.string.update_latest, result.latestVersion) +
-                            getString(R.string.update_via, result.via)
+                            getString(R.string.update_via, result.via) +
+                            switchedNote(result.switched, result.via)
                 }
 
                 is UpdateResult.Available -> {
                     pendingDownloadUrl = result.downloadUrl
+                    // 清单声明了就按它校验，没声明就是 null（跳过校验）
+                    pendingSha256 = result.sha256
                     b.btnCheckUpdate.text = if (result.downloadUrl != null) {
                         getString(R.string.update_download, result.latestVersion)
                     } else {
@@ -207,6 +411,7 @@ class SettingsActivity : BaseActivity() {
                         append(getString(R.string.update_available, result.latestVersion))
                         if (result.notes.isNotBlank()) append("：").append(result.notes)
                         append(getString(R.string.update_via, result.via))
+                        append(switchedNote(result.switched, result.via))
                         if (result.downloadUrl == null) {
                             append(getString(R.string.update_no_url))
                         }
@@ -224,6 +429,16 @@ class SettingsActivity : BaseActivity() {
             }
         }
     }
+
+    /**
+     * 「自动改走了另一条线路」的补充说明。
+     *
+     * 只在 [switched] 为 true 时返回非空串。之所以不单独开一行提示，是因为它必须
+     * 紧跟在「经 XX」后面读起来才完整：「发现新版本 0.0.2（经 GitHub）（选中的源
+     * 没连上，已自动改用 GitHub）」—— 全在一个句子里，用户不会漏看。
+     */
+    private fun switchedNote(switched: Boolean, via: String): String =
+        if (switched) getString(R.string.update_switched_note, via) else ""
 
     /**
      * 应用内下载更新包。
@@ -259,11 +474,28 @@ class SettingsActivity : BaseActivity() {
 
         downloadJob = lifecycleScope.launch {
             try {
-                val file = ApkDownloader.download(this@SettingsActivity, url) { p ->
+                // downloadFast 内部自己看开关：没开加速（或路数 1、服务端不认 Range、
+                // 文件太小）时它会自动退回单连接下载，这里不需要再判断一次。
+                val file = ApkDownloader.downloadFast(this@SettingsActivity, url) { p ->
                     // 回调在 IO 线程，切回主线程再动 View
                     runOnUiThread { renderProgress(p) }
                 }
                 if (isFinishing || isDestroyed) return@launch
+
+                // 清单声明了 SHA-256 就比一次：对不上说明拿到的不是清单里那个包，
+                // 宁可删掉，也不能把一个来路不明的 APK 推给安装器。
+                val expected = pendingSha256
+                if (expected != null) {
+                    b.tvUpdateStatus.text = getString(R.string.update_download_verifying)
+                    val actual = ApkDownloader.sha256(file)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        file.delete()
+                        b.downloadPanel.visibility = View.GONE
+                        b.btnCheckUpdate.text = getString(R.string.update_retry)
+                        b.tvUpdateStatus.text = getString(R.string.update_hash_mismatch)
+                        return@launch
+                    }
+                }
 
                 b.waveProgress.setProgress(1f)
                 b.tvUpdateStatus.text = getString(R.string.update_download_done)
@@ -352,5 +584,15 @@ class SettingsActivity : BaseActivity() {
 
     companion object {
         const val DEV_EMAIL = "gexinggzs@163.com"
+
+        /**
+         * 记「上次填的坐标」用的小仓库。
+         *
+         * 只用来回填输入框，不参与真正的位置注入 —— 真正的注入是
+         * [MockLocation.push] 直接问系统要的，坐标存不存都不影响它是否生效。
+         */
+        private const val MOCK_PREFS = "mock_location"
+        private const val KEY_MOCK_LAT = "last_lat"
+        private const val KEY_MOCK_LON = "last_lon"
     }
 }

@@ -2,6 +2,9 @@ package pk.wanloucs.net
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -9,23 +12,36 @@ import java.net.URL
 
 /** 更新检查的结果。 */
 sealed class UpdateResult {
-    /** 有新版本可用。[via] 是这次从哪条线路查到的，直接显示给用户看。 */
+
+    /**
+     * 有新版本可用。
+     *
+     * [via] 是这次**真正**查到数据的线路；[switched] 为 true 表示它不是用户选的那条
+     * （选中线路失败后才换过来的），界面必须把这件事说出来。
+     */
     data class Available(
         val latestVersion: String,
         val notes: String,
         val downloadUrl: String?,
-        val via: String
+        val via: String,
+        val switched: Boolean = false,
+        /** 清单里声明的整包 SHA-256，小写十六进制；没声明就是 null。 */
+        val sha256: String? = null
     ) : UpdateResult()
 
     /** 已是最新版本。 */
-    data class UpToDate(val latestVersion: String, val via: String) : UpdateResult()
+    data class UpToDate(
+        val latestVersion: String,
+        val via: String,
+        val switched: Boolean = false
+    ) : UpdateResult()
 
-    /** 检查失败（选中的那条不通、清单格式错等）。 */
+    /** 检查失败（两条线路都不通、清单格式错等）。 */
     data class Failed(val reason: String) : UpdateResult()
 }
 
 /**
- * 轻量更新检查，带**两条更新线路**。
+ * 轻量更新检查，**两条线路并发探测**。
  *
  * 只做一件事：从一份静态 JSON 清单读取「最新版本号」，与本机版本比较。
  * 不引入第三方库，也不在后台轮询 —— 只有用户在设置页点「检查更新」时才发请求。
@@ -36,16 +52,21 @@ sealed class UpdateResult {
  *       "versionName": "1.1.0",
  *       "versionCode": 2,
  *       "downloadUrl": "https://example.com/app-1.1.0.apk",
+ *       "sha256": "5a5ac545…",        // 可选，给了就校验下载到的包
  *       "notes": "修复若干问题"
  *     }
  *
- * ## 为什么是两条线路
+ * ## 并发 + 优先，但仍然「不静默」
  *
- * 同一份清单同时放在 GitHub 与 Gitee，设置页里**二选一**：走 Gitee 还是走 GitHub。
+ * 两条线路同时发请求，**选中的那条优先**：
  *
- * 选中的那条不通时**不会偷偷换另一条**。理由：换了之后界面上显示的版本号来自
- * 另一个仓库，用户以为自己看的是 Gitee，其实查的是 GitHub，出问题时完全对不上账。
- * 所以宁可直白地说「Gitee 连不上，切到 GitHub 再试」，也不做静默回退。
+ *  - 选中的成功：直接用它的结果，另一条立刻取消 —— 用户等的是最短时间，不是最长；
+ *  - 选中的失败：另一条要是已经回来了就直接用，并把 [UpdateResult.Available.switched]
+ *    置为 true，界面写明「已自动改走 XX」。
+ *
+ * 这一点和旧实现的区别只在速度：旧实现是「选中的那条慢慢超时 8 秒之后才报错」，
+ * 现在同样的失败 8 秒内已经知道答案了。而「结果到底来自哪条线路」这件事仍然对用户
+ * 完全透明，不会出现「界面写着 Gitee、实际查的是 GitHub」那种对不上账的情况。
  *
  * 默认 Gitee：国内访问 `raw.githubusercontent.com` 经常超时甚至完全不通，
  * 而 Gitee 基本秒回。
@@ -68,8 +89,14 @@ object UpdateChecker {
     /** 设置页选中的线路名，存枚举的 [Route.name]。 */
     private const val KEY_ROUTE = "route"
 
-    private const val CONNECT_TIMEOUT_MS = 8_000
-    private const val READ_TIMEOUT_MS = 8_000
+    /**
+     * 超时从 8s/8s 收到 5s/6s。
+     *
+     * 并发之后超时只影响「要多快才能确定这条路不通」，而清单只有一个几百米的小 JSON，
+     * 5 秒连不上基本就是真连不上 —— 旧值 8 秒纯属让用户多干等 3 秒。
+     */
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 6_000
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -104,15 +131,43 @@ object UpdateChecker {
     }
 
     /**
-     * 依次探测两条线路，第一条成功的就返回。
+     * 并发探测两条线路，优先返回选中那条的结果。
      *
-     * 版本比较优先用 versionCode（单调递增，最可靠）；清单里没给时才退回字符串比较，
-     * 此时只判断「是否相同」，不做语义化版本大小推断 —— 宁可漏报，也不要误报。
+     * 版本比较优先用 versionCode（单调递增，最可靠）；清单里没给时才退回语义化版本比较，
+     * 再不行才只判断「是否相同」—— 层层退让，避免误报。
      */
     suspend fun check(context: Context): UpdateResult = withContext(Dispatchers.IO) {
-        // 只走设置页选中的那条，不通就直说，不偷偷换源
-        val route = selectedRoute(context)
-        checkOne(context, route.url, route.label)
+        val preferred = selectedRoute(context)
+        val backup = otherRoute(preferred)
+
+        coroutineScope {
+            val first = async { checkOne(context, preferred.url, preferred.label) }
+            val second = async { checkOne(context, backup.url, backup.label) }
+
+            val primary = first.await()
+            if (primary !is UpdateResult.Failed) {
+                // 已经有答案了，另一条不必再等
+                second.cancelAndJoin()
+                return@coroutineScope primary
+            }
+
+            // 选中的那条失败了：看另一条的结果（它在同一时刻就发出去了，通常已经回来）
+            val fallback = second.await()
+            if (fallback is UpdateResult.Failed) {
+                UpdateResult.Failed(
+                    "${preferred.label}：${primary.reason}；${backup.label}：${fallback.reason}"
+                )
+            } else {
+                markSwitched(fallback)
+            }
+        }
+    }
+
+    /** 把「不是用户选的那条查到的」标出来，界面据此提示已自动切换。 */
+    private fun markSwitched(result: UpdateResult): UpdateResult = when (result) {
+        is UpdateResult.Available -> result.copy(switched = true)
+        is UpdateResult.UpToDate -> result.copy(switched = true)
+        is UpdateResult.Failed -> result
     }
 
     /** 从一条确定的地址查一次；[via] 只用于回显「这是哪条线路查到的」。 */
@@ -142,16 +197,22 @@ object UpdateChecker {
             val latestCode = json.optInt("versionCode", 0)
             val notes = json.optString("notes").trim()
             val downloadUrl = json.optString("downloadUrl").trim().takeIf { it.isNotBlank() }
+            val sha256 = json.optString("sha256").trim()
+                .takeIf { it.length == 64 && it.all { c -> c.isDigit() || c in 'a'..'f' || c in 'A'..'F' } }
+                ?.lowercase()
 
             if (latestName.isBlank() && latestCode <= 0) {
                 return UpdateResult.Failed("清单缺少 versionName / versionCode")
             }
 
             val localCode = currentVersionCode(context)
-            val newer = if (latestCode > 0 && localCode > 0) {
-                latestCode > localCode
-            } else {
-                latestName.isNotBlank() && latestName != currentVersionName(context)
+            val localName = currentVersionName(context)
+            val newer = when {
+                // 有了 versionCode 就用它，最可靠
+                latestCode > 0 && localCode > 0 -> latestCode > localCode
+                // 只有名字：能解析成 x.y.z 就按语义化比较，否则退回「是否相同」
+                latestName.isNotBlank() -> compareVersions(latestName, localName) > 0
+                else -> false
             }
 
             return if (newer) {
@@ -159,10 +220,11 @@ object UpdateChecker {
                     latestVersion = latestName.ifBlank { latestCode.toString() },
                     notes = notes,
                     downloadUrl = downloadUrl,
-                    via = via
+                    via = via,
+                    sha256 = sha256
                 )
             } else {
-                UpdateResult.UpToDate(latestName.ifBlank { currentVersionName(context) }, via)
+                UpdateResult.UpToDate(latestName.ifBlank { localName }, via)
             }
         } catch (e: Exception) {
             return UpdateResult.Failed(e.message ?: e.javaClass.simpleName)
@@ -173,5 +235,31 @@ object UpdateChecker {
                 // ignore
             }
         }
+    }
+
+    /**
+     * 语义化版本比较：把 `1.2.3-beta` 拆成数值段逐个比，返回正数表示 [a] 更新。
+     *
+     * 只在没有 versionCode 时兜底用。规则刻意简单：
+     *
+     *  - 忽略前缀 `v`；
+     *  - 按 `.` `-` `+` 切开，非数字段（beta、rc 之类）当 0；
+     *  - 段数不同时，缺的那段当 0（`1.2` == `1.2.0`）。
+     *
+     * 不做预发布版的优先级推断（`1.0.0-rc1` 不一定小于 `1.0.0`），那种场景本来就该用
+     * versionCode 表达，猜错了会误报「有新版本」。
+     */
+    private fun compareVersions(a: String, b: String): Int {
+        fun parts(raw: String): List<Int> =
+            raw.trim().removePrefix("v").split('.', '-', '+').map { it.trim().toIntOrNull() ?: 0 }
+
+        val left = parts(a)
+        val right = parts(b)
+        for (index in 0 until maxOf(left.size, right.size)) {
+            val l = left.getOrElse(index) { 0 }
+            val r = right.getOrElse(index) { 0 }
+            if (l != r) return if (l > r) 1 else -1
+        }
+        return 0
     }
 }
