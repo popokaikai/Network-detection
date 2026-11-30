@@ -4,6 +4,9 @@
     <!-- 设置页 -->
     <string name="settings_entry">设置</string>
     <string name="dev_name">ppkk</string>
+    <string name="dev_orcid_label">ORCID iD %1$s</string>
+    <string name="dev_orcid_id" translatable="false">0009-0002-5965-2460</string>
+    <string name="dev_orcid_url" translatable="false">https://orcid.org/0009-0002-5965-2460</string>
     <string name="version_label">版本：%1$s</string>
     <string name="no_mail_client">未找到邮件客户端，请手动发送至 %1$s</string>
 

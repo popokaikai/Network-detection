@@ -353,6 +353,20 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
 
+                        <!-- ORCID 是学术身份标识，点一下跳浏览器打开个人记录页 -->
+                        <TextView
+                            android:id="@+id/tvDevOrcid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:background="@drawable/bg_log"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:padding="9dp"
+                            android:textColor="?attr/colorPrimary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

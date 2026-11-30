@@ -87,6 +87,9 @@ class SettingsActivity : BaseActivity() {
 
         b.tvDevName.text = getString(R.string.dev_name)
         b.tvDevEmail.text = DEV_EMAIL
+        b.tvDevOrcid.text = getString(R.string.dev_orcid_label, getString(R.string.dev_orcid_id))
+        // 学术身份标识：点一下去 ORCID 看完整记录。
+        b.tvDevOrcid.setOnClickListener { openUrl(getString(R.string.dev_orcid_url)) }
 
         b.btnMail.setOnClickListener { sendFeedbackMail() }
 
@@ -374,14 +377,25 @@ class SettingsActivity : BaseActivity() {
         return "$base$sep" + "user_code=" + Uri.encode(start.userCode)
     }
 
-    /** 外部浏览器登录：把授权页丢给系统，应用这边只等轮询结果。 */
+    /**
+     * 外部浏览器登录：把授权页丢给系统，应用这边只等轮询结果。
+     */
     private fun openDevicePage(start: DeviceLogin) {
-        val url = devicePageUrl(start)
+        openUrl(devicePageUrl(start), getString(R.string.github_login_opened))
+    }
+
+    /**
+     * 用系统浏览器打开一个 http(s) 链接。
+     *
+     * @param openedMsg 非空时在成功拉起后弹一句提示；`null` 表示链接本身已经
+     *   是用户想看的页面，不需要多一句废话。
+     */
+    private fun openUrl(url: String, openedMsg: String? = null) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             startActivity(intent)
-            toast(getString(R.string.github_login_opened))
+            openedMsg?.let { toast(it) }
         } catch (e: ActivityNotFoundException) {
             toast(getString(R.string.no_browser, url))
         }
