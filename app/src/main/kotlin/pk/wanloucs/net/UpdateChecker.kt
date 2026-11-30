@@ -76,11 +76,15 @@ object UpdateChecker {
     /**
      * 内置线路。
      *
-     * [url] 里的分支名就是仓库的默认分支：Gitee 是 `master`、GitHub 是 `main`。
-     * 将来改分支名要同步改这里，否则两条线路会一起 404。
+     * [url] 里的分支名必须与仓库默认分支一致，两个仓库现在都是 `main`。
+     *
+     * 历史教训：Gitee 这条曾经写的是 `raw/master`，而 Gitee 仓库的默认分支
+     * 是 `main`，于是该线路永远 404，「检查更新」只剩 GitHub 一条路可走；
+     * 而 `raw.githubusercontent.com` 在国内又经常不通，结果就是两条全挂、
+     * 表现为「发版了但应用里检测不到更新」。改分支名时务必同步这里。
      */
     enum class Route(val label: String, val url: String) {
-        GITEE("Gitee", "https://gitee.com/popokaikai/network-detection/raw/master/docs/update.json"),
+        GITEE("Gitee", "https://gitee.com/popokaikai/network-detection/raw/main/docs/update.json"),
         GITHUB("GitHub", "https://raw.githubusercontent.com/popokaikai/network-detection/main/docs/update.json");
     }
 

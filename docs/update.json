@@ -1,6 +1,8 @@
 {
-  "versionName": "0.0.1",
-  "versionCode": 1,
-  "downloadUrl": "https://github.com/popokaikai/Network-detection/releases/download/v0.0.1/wanloucs-0.0.1.apk",
-  "notes": "首个公开版本"
+  "versionName": "0.0.2",
+  "versionCode": 2,
+  "size": 11923050,
+  "downloadUrl": "https://gitee.com/popokaikai/network-detection/releases/download/v0.0.2/wanloucs-0.0.2.apk",
+  "sha256": "e51657d8f8f6c9d78d175f56d92764e3bfb6d16bbf17d9f5fc0f5654e2a973ff",
+  "notes": "·新增 GitHub 登录：浏览器 OAuth 授权，登录一次长期有效\n·GPS / 定位判定逻辑重构，卫星与 5G 信息更准\n·界面层次、间距与过场动画优化\n·网络请求超时与失败重试策略改进"
 }
