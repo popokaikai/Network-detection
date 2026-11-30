@@ -1,9 +1,6 @@
 package pk.wanloucs
 
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,7 +16,6 @@ import kotlinx.coroutines.launch
 import pk.wanloucs.databinding.ActivitySettingsBinding
 import pk.wanloucs.databinding.DialogTextInputBinding
 import pk.wanloucs.net.ApkDownloader
-import pk.wanloucs.net.DeviceLogin
 import pk.wanloucs.net.DownloadProgress
 import pk.wanloucs.net.GitHubAuth
 import pk.wanloucs.net.UpdateChecker
@@ -32,8 +28,8 @@ import java.io.File
  * 内容分四块：账号（GitHub 登录）、外观、二级页快捷入口，
  * 以及开发者联系方式、法律条款、版本与更新。
  *
- * 账号那块刻意做成「列表项 + 二级对话框」：主界面只有两行，Client ID、
- * 登录方式、备用令牌全收进对话框 —— 它们都是「配一次就不再碰」的东西。
+ * 账号那块刻意做成「列表项 + 二级对话框」：主界面只有两行，Client ID
+ * 与备用令牌全收进对话框 —— 它们都是「配一次就不再碰」的东西。
  * 数据加速搬去了网络增强模块页，虚拟定位搬去了首页，设置页不再兼管它们。
  *
  * 除用户主动点击「检查更新」「下载」「登录 GitHub」时，运行时不联网。
@@ -65,7 +61,7 @@ class SettingsActivity : BaseActivity() {
     /** 正在验证 GitHub 令牌的标记，挡住连点。 */
     private var githubBusy = false
 
-    /** 正在进行的登录协程（含 Device Flow 的轮询）；换号或退登时取消。 */
+    /** 正在进行的登录协程（备用令牌校验）；换号或退登时取消。 */
     private var loginJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -164,9 +160,14 @@ class SettingsActivity : BaseActivity() {
      */
     override fun onResume() {
         super.onResume()
-        // 正在等授权时那一行画的是「输入这个授权码」，别被回前台刷掉 ——
-        // 用户从浏览器切回来正是要看它。
-        if (!githubBusy) renderGithubState(null)
+        // 登录可能是在浏览器里完成的，回来时状态必须重新问一遍 GitHubAuth。
+        // 但正在等授权时不能无条件重画 —— 那一行画的「等待 GitHub 授权」正是
+        // 用户切回来看的东西。只有回调已经收尾（登录成功，或 PKCE 参数已被
+        // 清掉，即被拒绝 / 校验失败）才把等待态解除。
+        if (githubBusy && (!GitHubAuth.hasPending(this) || GitHubAuth.isLoggedIn(this))) {
+            githubBusy = false
+        }
+        if (!githubBusy) renderGithubState()
     }
 
     // ----------------------------------------------------------------
@@ -180,9 +181,10 @@ class SettingsActivity : BaseActivity() {
      * 都收进二级对话框 —— 它们是「配一次就不再碰」的东西，摊在首页只会让人
      * 以为必须先填才能用。
      *
-     * 授权本身是 Device Flow（理由见 [GitHubAuth] 的类注释）：应用先拿到一个
-     * 授权码，再把 GitHub 的授权页交给**系统浏览器**打开；取码、轮询、校验都在
-     * 应用内完成，安装包里没有任何 client_secret。
+     * 授权走 OAuth **授权码 + PKCE**：应用生成 verifier/state 后，把 GitHub 的
+     * authorize 页交给**系统浏览器**打开；用户确认后浏览器跳回
+     * `wanloucs://oauth/github/callback`，由 [OAuthCallbackActivity] 换令牌并校验。
+     * 全程不需要输入授权码，安装包里也没有任何 client_secret。
      */
     private fun setupGithub() {
         b.rowGithubAccount.setOnClickListener { showAccountDialog() }
@@ -201,21 +203,21 @@ class SettingsActivity : BaseActivity() {
             loginJob = null
             githubBusy = false
             toast(getString(R.string.github_login_cancelled))
-            renderGithubState(null)
+            renderGithubState()
             return
         }
         if (GitHubAuth.isLoggedIn(this)) {
             toast(getString(R.string.github_already_logged))
             return
         }
-        withClientId { clientId -> startDeviceLogin(clientId) }
+        withClientId { clientId -> startOAuthLogin(clientId) }
     }
 
     /**
      * 取 OAuth Client ID：存过就直接用，没存过先让用户填一次。
      *
-     * Client ID 不是密钥（Device Flow 只有它，没有 client_secret），但还是让用户
-     * 自己填 —— 换一个 OAuth App 就不该重装。
+     * Client ID 不是密钥（授权码 + PKCE 流程里它也是公开值，没有 client_secret），
+     * 但还是让用户自己填 —— 换一个 OAuth App 就不该重装。
      */
     private fun withClientId(block: (String) -> Unit) {
         val saved = GitHubAuth.clientId(this)
@@ -283,7 +285,7 @@ class SettingsActivity : BaseActivity() {
                 loginJob?.cancel()
                 GitHubAuth.logout(this)
                 toast(getString(R.string.github_logout_done))
-                renderGithubState(null)
+                renderGithubState()
             }
             .show()
     }
@@ -328,60 +330,30 @@ class SettingsActivity : BaseActivity() {
                 toast(getString(R.string.github_login_failed, e.message ?: "未知错误"))
             } finally {
                 githubBusy = false
-                renderGithubState(null)
+                renderGithubState()
             }
         }
     }
 
     /**
-     * 发起 Device Flow 登录：拿到授权码后**直接跳系统浏览器**。
+     * 发起 GitHub 授权：生成 PKCE 参数，然后把 authorize 页交给系统浏览器。
      *
-     * 不在应用内嵌 WebView —— GitHub 授权页要真实登录态，WebView 里那套
-     * 登录 / 2FA / 通行密钥经常走不通，反而比跳浏览器多一层失败可能。
-     * 用户码同时复制到剪贴板、也画在设置页那一行上，浏览器要求输入时直接粘。
+     * 这一步之后应用里没有任何对话框可以关 —— 用户要么在浏览器里点「Authorize」，
+     * 由 `wanloucs://oauth/github/callback` 把授权码送回来（见
+     * [OAuthCallbackActivity]），要么直接放弃。所以等待回调期间，
+     * 「登录 GitHub」那一行本身就是取消入口（见 [onLoginRowClick]）。
      */
-    private fun startDeviceLogin(clientId: String) {
+    private fun startOAuthLogin(clientId: String) {
         if (githubBusy) return
-        githubBusy = true
-        renderGithubBusy(getString(R.string.github_login_starting))
-        loginJob = lifecycleScope.launch {
-            try {
-                val start = GitHubAuth.startDeviceLogin(clientId)
-                renderGithubState(start.userCode)
-                copyToClipboard(start.userCode, quiet = true)
-                openDevicePage(start)
-
-                val token = GitHubAuth.awaitToken(clientId, start)
-                val account = GitHubAuth.verify(token)
-                GitHubAuth.save(this@SettingsActivity, token, account)
-                toast(getString(R.string.github_login_done, account.login))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                toast(getString(R.string.github_login_failed, e.message ?: "未知错误"))
-            } finally {
-                githubBusy = false
-                renderGithubState(null)
-            }
+        val url = try {
+            GitHubAuth.beginAuthorize(this, clientId)
+        } catch (e: Exception) {
+            toast(getString(R.string.github_login_failed, e.message ?: "未知错误"))
+            return
         }
-    }
-
-    /**
-     * 授权页地址：把 `user_code` 拼进查询串，GitHub 会自动预填授权码。
-     *
-     * 不认这个参数也不报错 —— 码已经先放进剪贴板了，用户手动粘一下即可。
-     */
-    private fun devicePageUrl(start: DeviceLogin): String {
-        val base = start.verifyUrl.ifBlank { "https://github.com/login/device" }
-        val sep = if (base.contains('?')) "&" else "?"
-        return "$base$sep" + "user_code=" + Uri.encode(start.userCode)
-    }
-
-    /**
-     * 外部浏览器登录：把授权页丢给系统，应用这边只等轮询结果。
-     */
-    private fun openDevicePage(start: DeviceLogin) {
-        openUrl(devicePageUrl(start), getString(R.string.github_login_opened))
+        githubBusy = true
+        renderGithubBusy(getString(R.string.github_login_pending_title))
+        openUrl(url, getString(R.string.github_login_opened))
     }
 
     /**
@@ -401,13 +373,6 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
-    /** 复制到剪贴板；`quiet` 为真时不弹提示（授权码已经画在界面上了）。 */
-    private fun copyToClipboard(text: String, quiet: Boolean = false) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("github", text))
-        if (!quiet) toast(getString(R.string.net_copy_done))
-    }
-
     private fun toast(text: String) {
         Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     }
@@ -421,19 +386,13 @@ class SettingsActivity : BaseActivity() {
     /**
      * 把账号状态画到那两行上。
      *
-     * @param pendingCode 非空表示正在等用户确认这个授权码；默认 `null` 表示
-     *                    按 [GitHubAuth] 里已保存的登录状态渲染。
+     * 只读 [GitHubAuth] 里已保存的登录状态 —— 授权过程中间态由
+     * [renderGithubBusy] 负责，这里不掺和。
      */
-    private fun renderGithubState(pendingCode: String? = null) {
+    private fun renderGithubState() {
         val login = GitHubAuth.savedLogin(this)
         val name = GitHubAuth.savedName(this)
 
-        if (pendingCode != null) {
-            b.tvGithubAccount.text = getString(R.string.github_state_logged_out)
-            b.tvGithubLoginTitle.text = getString(R.string.github_login_pending_title)
-            b.tvGithubLoginSub.text = getString(R.string.github_login_pending_sub, pendingCode)
-            return
-        }
         if (login.isNullOrBlank()) {
             b.tvGithubAccount.text = getString(R.string.github_state_logged_out)
             b.tvGithubLoginTitle.text = getString(R.string.github_login_title)

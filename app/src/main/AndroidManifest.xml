@@ -76,6 +76,35 @@
             android:exported="false"
             android:parentActivityName=".MainActivity" />
 
+        <!--
+            GitHub OAuth 回调入口（授权码 + PKCE）。
+
+            浏览器授权的最后一跳是一次 VIEW Intent，指向
+            wanloucs://oauth/github/callback?code=...&state=...，
+            系统只会把它交给声明了这个 scheme 的组件，所以本 Activity 必须导出。
+            对外可见带来的伪造风险由 state 校验兜住（见 GitHubAuth.takeCallback）：
+            别的应用能拉起这个 scheme，却拿不到本机这一次生成的 state。
+
+            singleTop：同一秒内连点两次授权时复用实例，不会叠出两个回调页；
+            excludeFromRecents：它只是中转站，不该出现在最近任务里。
+        -->
+        <activity
+            android:name=".OAuthCallbackActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:parentActivityName=".SettingsActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="wanloucs"
+                    android:host="oauth"
+                    android:pathPrefix="/github/callback" />
+            </intent-filter>
+        </activity>
+
         <!-- 数据加速：只做并发分段下载的开关与实测，不改系统网络参数 -->
         <activity
             android:name=".BoostActivity"
