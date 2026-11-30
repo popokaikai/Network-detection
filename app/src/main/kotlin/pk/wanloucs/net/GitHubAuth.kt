@@ -52,14 +52,24 @@ sealed class AuthCallback {
  *  2. 用系统浏览器打开 `github.com/login/oauth/authorize?...`，用户在网页上登录并授权；
  *  3. GitHub 重定向到 `wanloucs://oauth/github/callback?code=...&state=...`，
  *     由 [pk.wanloucs.OAuthCallbackActivity] 接住；
- *  4. 应用拿 `code` + `code_verifier` 去 `login/oauth/access_token` 换令牌。
+ *  4. 应用拿 `code` + `code_verifier`（+ 内置 client_secret）去
+ *     `login/oauth/access_token` 换令牌。
  *
- * ## 为什么不需要 client_secret
+ * ## 关于 client_secret
  *
- * 授权码流程里换令牌那一步，服务端版要带 `client_secret`；本项目是纯客户端，
- * 密钥塞进 APK 等于公开，所以改用 **PKCE**：GitHub 只校验「换令牌的人手里有当初
- * 生成 challenge 的那个 verifier」。verifier 只活在本机的 SharedPreferences 里，
- * 用过即删，安装包里没有任何密钥。
+ * 这里要说清楚一件事：**GitHub 的 OAuth App 不接受纯 PKCE 的公共客户端**。
+ * 官方文档里换令牌那一步 `client_secret` 明确标为 Required，`code_verifier`
+ * 只是 “Strongly recommended”，也就是说 PKCE 在 GitHub 这边是**加固**手段，
+ * 不是**替代**密钥的手段。所以本方案两样都发：
+ *
+ *  - `code_verifier` 保住 PKCE 的好处（授权码即使被别的应用截获，没有 verifier
+ *    也换不出令牌，而 verifier 只活在本机 SharedPreferences 里，用过即删）；
+ *  - `client_secret` 由 [DEFAULT_CLIENT_SECRET] 内置，满足 GitHub 的硬性要求。
+ *
+ * 密钥写在安装包里确实不算真正的秘密（能反编译拿到），但它能做的事被 scope
+ * 限死在 `read:user`，最坏情况也只是别人冒名登录读取某个用户自己的昵称 ——
+ * 对这类单机小工具是可以接受的取舍。想彻底避免，就得自建后端中转，那是另一套
+ * 复杂度，本项目不做。
  *
  * `state` 用来防伪造回调 —— 别的应用也能拉起这个 scheme，但拿不出同一个 state。
  *
@@ -107,6 +117,17 @@ object GitHubAuth {
      * 只有从源码自行编译、又不改代码的人才会走到那条路。
      */
     const val DEFAULT_CLIENT_ID = ""
+
+    /**
+     * 内置的 OAuth App Client Secret。
+     *
+     * GitHub 换令牌那一步把 `client_secret` 标成 Required，纯 PKCE 换不出令牌，
+     * 所以只能一起内置。它不是「能公开的值」，但在这个应用里能做的事只有
+     * `read:user`，泄露的代价可控 —— 详细论证见类头注释。
+     *
+     * 与 [DEFAULT_CLIENT_ID] 一样，留空表示这个构建没内置。
+     */
+    const val DEFAULT_CLIENT_SECRET = ""
 
     /** 只要「知道你是谁」就够，绝不申请写权限。 */
     const val OAUTH_SCOPE = "read:user"
@@ -254,7 +275,9 @@ object GitHubAuth {
     /**
      * 第三步：用授权码换令牌。
      *
-     * 这一步**不带 client_secret**，靠 `code_verifier` 证明自己就是发起方。
+     * 按 GitHub 文档的硬性要求，除了 `code` / `code_verifier` 之外还必须带
+     * `client_secret` —— 纯 PKCE 会被回 `incorrect_client_credentials`。
+     * 密钥来自 [DEFAULT_CLIENT_SECRET]（内置），用户不需要知道它的存在。
      *
      * @throws IOException message 是给用户看的中文原因。
      */
@@ -265,21 +288,26 @@ object GitHubAuth {
             val verifier = prefs(context).getString(KEY_VERIFIER, "").orEmpty()
             if (verifier.isEmpty()) throw IOException("这次授权已经失效，请重新点一次登录")
 
-            val body = postForm(
-                TOKEN_URL,
-                mapOf(
-                    "client_id" to id,
-                    "code" to code,
-                    "redirect_uri" to REDIRECT_URI,
-                    "code_verifier" to verifier
-                )
+            val fields = linkedMapOf(
+                "client_id" to id,
+                "code" to code,
+                "redirect_uri" to REDIRECT_URI,
+                "code_verifier" to verifier
             )
+            // 内置 secret 为空（源码自编译且没填）时不发这个字段，让 GitHub 自己报错，
+            // 比在本地猜一个「缺密钥」的提示更容易查到真实原因。
+            if (DEFAULT_CLIENT_SECRET.isNotBlank()) {
+                fields["client_secret"] = DEFAULT_CLIENT_SECRET
+            }
+
+            val body = postForm(TOKEN_URL, fields)
             val json = parse(body)
 
             if (json.optString("error").trim().isNotEmpty()) throw IOException(reasonOfError(json))
 
             val token = json.optString("access_token").trim()
             if (token.isEmpty()) throw IOException("GitHub 没有返回令牌")
+
 
             // 换完就把 verifier 清掉：它是一次性的，留着只是多一份可被读走的东西
             clearPending(context)
