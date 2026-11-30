@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    深色模式已取消玻璃/光斑层：这里什么都不画，只留一个透明占位。
+
+    不直接删掉这个文件，是因为 ParallaxBackdrop 会在 init 里
+    setBackgroundResource(R.drawable.bg_glass_glow)，而 drawable-night 的同名资源
+    必须仍然可解析，否则夜间会退回到 drawable/ 里的彩色光斑版本。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#00000000" />
+</shape>

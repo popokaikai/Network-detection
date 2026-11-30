@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    静态底色：只有线性渐变，不含任何光斑。
+    它由主题 windowBackground 铺在窗口层，永远满屏、不随内容滚动，
+    作为「不会动的那一层」。
+    彩色光斑统一交给会漂移的 bg_glass_glow（ParallaxBackdrop）绘制，
+    避免两层各画一遍光斑导致亮度叠加、滚动时拖出重影。
+    颜色全部来自 @color/window_bg_*，浅色 / 深色分别在 values 与 values-night 中定义。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:centerColor="@color/window_bg_center"
+                android:endColor="@color/window_bg_end"
+                android:startColor="@color/window_bg_start"
+                android:type="linear" />
+        </shape>
+    </item>
+
+</layer-list>

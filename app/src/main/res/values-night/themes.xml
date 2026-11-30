@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        深色主题下的系统栏图标明暗覆盖。
+
+        只覆盖会随主题变化的两项，其余主题属性统一继承 values/themes.xml 的
+        Theme.Wanlou / AppTheme，因此这里不需要（也不应该）重复声明一遍。
+        深色背景 → 状态栏/导航栏图标必须是浅色。
+    -->
+    <style name="Base.AppTheme" parent="Theme.Wanlou">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

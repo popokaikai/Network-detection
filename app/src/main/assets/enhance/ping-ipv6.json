@@ -1,0 +1,26 @@
+{
+  "kind": "ping",
+  "version": "1.0.0",
+  "targets": [
+    {
+      "host": "2400:3200::1",
+      "note": "阿里 DNS IPv6"
+    },
+    {
+      "host": "2402:4e00::",
+      "note": "腾讯 DNS IPv6"
+    },
+    {
+      "host": "2606:4700:4700::1111",
+      "note": "Cloudflare IPv6"
+    },
+    {
+      "host": "2001:4860:4860::8888",
+      "note": "Google IPv6"
+    },
+    {
+      "host": "2620:fe::fe",
+      "note": "Quad9 IPv6"
+    }
+  ]
+}

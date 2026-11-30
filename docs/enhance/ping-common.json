@@ -1,0 +1,24 @@
+{
+  "targets": [
+    {
+      "host": "223.5.5.5",
+      "note": "阿里 DNS"
+    },
+    {
+      "host": "119.29.29.29",
+      "note": "腾讯 DNS"
+    },
+    {
+      "host": "1.1.1.1",
+      "note": "Cloudflare"
+    },
+    {
+      "host": "www.baidu.com",
+      "note": "国内常用站点"
+    },
+    {
+      "host": "github.com",
+      "note": "海外连通性"
+    }
+  ]
+}

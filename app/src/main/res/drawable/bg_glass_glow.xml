@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    视差光斑层（浅色版）：只画四角彩色辉光，底色完全透明。
+    它是「会动的那一层」，叠在静态纯渐变底 bg_glass_base 之上，
+    随滚动做低幅度位移时因为自身透明、不参与渐变，
+    所以永远看不到边缘接缝。
+    浅色背景上光斑必须更淡，否则会显得「脏」；
+    深色版在 drawable-night/bg_glass_glow.xml，浓度更高。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 左上：品牌蓝 -->
+    <item
+        android:gravity="top|left"
+        android:height="360dp"
+        android:left="-140dp"
+        android:top="-150dp"
+        android:width="360dp">
+        <shape android:shape="oval">
+            <gradient
+                android:endColor="#001565C0"
+                android:gradientRadius="180dp"
+                android:startColor="#2E1565C0"
+                android:type="radial" />
+        </shape>
+    </item>
+
+    <!-- 右上：青绿 -->
+    <item
+        android:gravity="top|right"
+        android:height="330dp"
+        android:right="-140dp"
+        android:top="-90dp"
+        android:width="330dp">
+        <shape android:shape="oval">
+            <gradient
+                android:endColor="#0000897B"
+                android:gradientRadius="165dp"
+                android:startColor="#2800897B"
+                android:type="radial" />
+        </shape>
+    </item>
+
+    <!-- 中下偏左：紫 -->
+    <item
+        android:bottom="-20dp"
+        android:gravity="bottom|left"
+        android:height="340dp"
+        android:left="-130dp"
+        android:width="340dp">
+        <shape android:shape="oval">
+            <gradient
+                android:endColor="#007C4DFF"
+                android:gradientRadius="170dp"
+                android:startColor="#217C4DFF"
+                android:type="radial" />
+        </shape>
+    </item>
+
+    <!-- 下方偏右：暖橙 -->
+    <item
+        android:bottom="-140dp"
+        android:gravity="bottom|right"
+        android:height="340dp"
+        android:right="-100dp"
+        android:width="340dp">
+        <shape android:shape="oval">
+            <gradient
+                android:endColor="#00FF8A65"
+                android:gradientRadius="170dp"
+                android:startColor="#24FF8A65"
+                android:type="radial" />
+        </shape>
+    </item>
+
+</layer-list>

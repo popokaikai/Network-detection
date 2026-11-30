@@ -1,0 +1,26 @@
+{
+  "kind": "ping",
+  "version": "1.0.0",
+  "targets": [
+    {
+      "host": "1.1.1.1",
+      "note": "Cloudflare"
+    },
+    {
+      "host": "8.8.8.8",
+      "note": "Google"
+    },
+    {
+      "host": "9.9.9.9",
+      "note": "Quad9"
+    },
+    {
+      "host": "208.67.222.222",
+      "note": "OpenDNS"
+    },
+    {
+      "host": "1.0.0.1",
+      "note": "Cloudflare 备用"
+    }
+  ]
+}

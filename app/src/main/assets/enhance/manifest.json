@@ -1,0 +1,77 @@
+{
+  "version": 2,
+  "modules": [
+    {
+      "id": "dns-common",
+      "name": "常用公共 DNS",
+      "version": "1.1.0",
+      "kind": "dns",
+      "summary": "Cloudflare / Google / Quad9 / 阿里 / 腾讯 / 114，含 DoH 地址",
+      "sha256": "190660da8d93e37d3eda20d73f2b5bc866d78223ec0904f5a22146f7195a3d27",
+      "size": 919
+    },
+    {
+      "id": "dns-cn",
+      "name": "国内 DNS 专组",
+      "version": "1.0.0",
+      "kind": "dns",
+      "summary": "阿里 / 腾讯 / 114 / 百度，国内解析延迟低，适合作首选",
+      "sha256": "732397e7a10fdfffa7b9691e56172d29f860bd5a638065c555d2607716969f4a",
+      "size": 564
+    },
+    {
+      "id": "dns-doh",
+      "name": "DoH 端点清单",
+      "version": "1.0.0",
+      "kind": "dns",
+      "summary": "六个加密 DNS 端点，防劫持场景用",
+      "sha256": "26a6b4644375ea77e151ac7e52342503a589ee490db03639204619a6ed407982",
+      "size": 751
+    },
+    {
+      "id": "ping-global",
+      "name": "国际探测目标",
+      "version": "1.0.0",
+      "kind": "ping",
+      "summary": "Cloudflare / Google / Quad9 / OpenDNS，用来比国内外链路",
+      "sha256": "12e19f2e069b3f514064f3da61531757611631574cdc168b6efe73866bcf0b89",
+      "size": 389
+    },
+    {
+      "id": "ping-cn",
+      "name": "国内探测目标",
+      "version": "1.0.0",
+      "kind": "ping",
+      "summary": "阿里 / 腾讯 / 114 / 百度，测国内基础延迟",
+      "sha256": "441faf3a303b13b1f156f1c5f414e542f0c57350e92ce489ea0bd5947ccf81fc",
+      "size": 408
+    },
+    {
+      "id": "ping-ipv6",
+      "name": "IPv6 探测目标",
+      "version": "1.0.0",
+      "kind": "ping",
+      "summary": "阿里 / 腾讯 / Cloudflare / Google / Quad9 的 IPv6 地址",
+      "sha256": "321302617d45513634da2a3af830dc7681fd9ddaa7337de6e3fc2c7294bfa80a",
+      "size": 442
+    },
+    {
+      "id": "ping-service",
+      "name": "服务与 CDN 目标",
+      "version": "1.0.0",
+      "kind": "ping",
+      "summary": "Apple / Microsoft / 百度 / 哔哩 / GitHub / Steam",
+      "sha256": "36937f04b40ee295cff6bfe25bb3e5f8e1625b77cf1c29ea6a00df6e286eac77",
+      "size": 484
+    },
+    {
+      "id": "readme-note",
+      "name": "模块是什么",
+      "version": "1.1.0",
+      "kind": "note",
+      "summary": "一页说明：模块只是数据，以及怎么实测延迟",
+      "sha256": "dcd769024650f7d34b11476a900e15235330f664b4eb954767a3b6188a0a983a",
+      "size": 365
+    }
+  ]
+}

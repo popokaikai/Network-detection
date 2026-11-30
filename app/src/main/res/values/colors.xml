@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    浅色（Day）配色。
+    深色对应值在 values-night/colors.xml 中，两边的颜色名必须完全一致。
+    规则：布局里只允许引用这里的颜色名，禁止再写字面色值，
+    否则深色模式下会出现「白底白字」这类看不见的冲突。
+-->
+<resources>
+    <!-- 品牌色：浅色下加深一档，保证在白底上有足够对比度 -->
+    <color name="brand_primary">#0D47A1</color>
+    <color name="brand_primary_dark">#093574</color>
+    <color name="brand_secondary">#00695C</color>
+
+    <!-- 状态色：浅色下同样压深，避免白底上发虚 -->
+    <color name="state_ok">#1B5E20</color>
+    <color name="state_warn">#C55A00</color>
+    <color name="state_bad">#B3261E</color>
+    <color name="state_idle">#546E7A</color>
+    <color name="badge_text">#FFFFFFFF</color>
+
+    <!-- 玻璃拟态（浅色：用淡蓝灰 + 半透明白，避免纯白卡片糊在纯白背景上） -->
+    <color name="glass_stroke">#331565C0</color>
+    <color name="glass_card_start">#F2FFFFFF</color>
+    <color name="glass_card_end">#D9FFFFFF</color>
+    <color name="glass_pill_start">#E6FFFFFF</color>
+    <color name="glass_pill_end">#CCFFFFFF</color>
+    <color name="glass_divider">#1F1565C0</color>
+
+    <!-- 导航栏：浅色下文字必须是深色，否则白玻璃上完全看不见 -->
+    <color name="nav_item_active">#1A73E8</color>
+    <color name="nav_text">#DE000000</color>
+    <color name="nav_text_dim">#8C000000</color>
+ 
+    <!--
+        浅色主题的玻璃底：底色是 #F7FAFF 这种极浅的蓝白，
+        半透明白色叠上去几乎看不见，所以白色不能太淡，否则导航栏会「没有边界」地糊在页面上。
+        玻璃感靠真模糊打底 + 26%/18% 的白色薄底；雾面层与顶部弧光已删除 ——
+        它们会让白玻璃的顶边泛出一道亮光，并把模糊盖成一片灰白。
+        描边则从白色改为品牌蓝，和卡片描边（glass_stroke）保持同一套语言。
+    -->
+    <color name="nav_shell_top">#42FFFFFF</color>
+    <color name="nav_shell_bottom">#2EFFFFFF</color>
+    <color name="nav_stroke_top">#331565C0</color>
+    <color name="nav_stroke_bottom">#141565C0</color>
+    <color name="nav_capsule_stroke">#802E7DF6</color>
+
+    <!-- 选中胶囊本体（浅色：更实的品牌蓝，保证压在胶囊上的白字有足够对比度；不再加白色内部高光） -->
+    <color name="nav_capsule_top">#CC1976D2</color>
+    <color name="nav_capsule_bottom">#CC0D47A1</color>
+    <color name="nav_halo">#142E7DF6</color>
+    <color name="nav_press">#14000000</color>
+    <!-- 选中态文字/图标：本身就压在蓝色胶囊上，浅色主题下也必须是白色 -->
+    <color name="nav_text_active">#FFFFFFFF</color>
+
+    <!-- 日志/代码块底色 -->
+    <color name="log_bg">#0F1565C0</color>
+
+    <!-- 窗口背景渐变（浅色） -->
+    <color name="window_bg_start">#F7FAFF</color>
+    <color name="window_bg_center">#EEF3FC</color>
+    <color name="window_bg_end">#E3EAF6</color>
+
+    <!-- 内容强调色：浅色下要压深，避免在浅背景上刺眼/发虚 -->
+    <color name="accent_cyan">#0277BD</color>
+    <color name="accent_amber">#E65100</color>
+
+    <!-- 状态栏/导航栏系统图标：浅色背景需要深色图标 -->
+    <color name="sys_bar_light">#00000000</color>
+</resources>

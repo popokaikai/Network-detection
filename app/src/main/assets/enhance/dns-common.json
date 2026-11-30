@@ -1,0 +1,45 @@
+{
+  "kind": "dns",
+  "version": "1.1.0",
+  "servers": [
+    {
+      "name": "Cloudflare",
+      "ip": "1.1.1.1",
+      "doh": "https://cloudflare-dns.com/dns-query"
+    },
+    {
+      "name": "Cloudflare 备用",
+      "ip": "1.0.0.1",
+      "doh": "https://cloudflare-dns.com/dns-query"
+    },
+    {
+      "name": "Google",
+      "ip": "8.8.8.8",
+      "doh": "https://dns.google/dns-query"
+    },
+    {
+      "name": "Google 备用",
+      "ip": "8.8.4.4",
+      "doh": "https://dns.google/dns-query"
+    },
+    {
+      "name": "Quad9",
+      "ip": "9.9.9.9",
+      "doh": "https://dns.quad9.net/dns-query"
+    },
+    {
+      "name": "阿里 AliDNS",
+      "ip": "223.5.5.5",
+      "doh": "https://dns.alidns.com/dns-query"
+    },
+    {
+      "name": "腾讯 DNSPod",
+      "ip": "119.29.29.29",
+      "doh": "https://doh.pub/dns-query"
+    },
+    {
+      "name": "114 DNS",
+      "ip": "114.114.114.114"
+    }
+  ]
+}

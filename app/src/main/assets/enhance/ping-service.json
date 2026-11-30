@@ -1,0 +1,30 @@
+{
+  "kind": "ping",
+  "version": "1.0.0",
+  "targets": [
+    {
+      "host": "www.apple.com",
+      "note": "Apple"
+    },
+    {
+      "host": "www.microsoft.com",
+      "note": "Microsoft"
+    },
+    {
+      "host": "www.baidu.com",
+      "note": "百度"
+    },
+    {
+      "host": "www.bilibili.com",
+      "note": "哔哩哔哩"
+    },
+    {
+      "host": "github.com",
+      "note": "GitHub"
+    },
+    {
+      "host": "store.steampowered.com",
+      "note": "Steam"
+    }
+  ]
+}

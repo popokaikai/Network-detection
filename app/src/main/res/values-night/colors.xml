@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    深色（Night）配色。
+    这里的颜色名必须与 values/colors.xml 完全一致，缺一个就会编译失败。
+
+    玻璃策略（重要，别再改回去）：
+    **内容卡片**在深色下用不透明实色 —— 深色底上半透明卡片透出来的还是深色，
+    只会让边界变脏、文字对比度下降，读起来更累。
+    **悬浮导航胶囊**则必须保留玻璃质感 —— 它是浮在内容之上的控件，
+    实色面板会像一块贴上去的塑料板，失去「悬浮」应有的层次。
+    所以 nav_shell_* 只给一层很淡的底色，真正的磨砂由 GlassNavBar 实时采样背后内容做高斯模糊，
+    让下面的页面内容隐约透出来。浅色同理（见 values/colors.xml）。
+-->
+<resources>
+    <!-- 品牌色 -->
+    <color name="brand_primary">#1565C0</color>
+    <color name="brand_primary_dark">#0D47A1</color>
+    <color name="brand_secondary">#00897B</color>
+
+    <!-- 状态色 -->
+    <color name="state_ok">#2E7D32</color>
+    <color name="state_warn">#EF6C00</color>
+    <color name="state_bad">#C62828</color>
+    <color name="state_idle">#607D8B</color>
+    <color name="badge_text">#FFFFFFFF</color>
+
+    <!-- 面板色：深色模式下改为不透明实色（不做玻璃） -->
+    <color name="glass_stroke">#FF243147</color>
+    <color name="glass_card_start">#FF121A2A</color>
+    <color name="glass_card_end">#FF121A2A</color>
+    <color name="glass_pill_start">#FF1B2639</color>
+    <color name="glass_pill_end">#FF16202F</color>
+    <color name="glass_divider">#FF1E2A3D</color>
+
+    <!-- 导航栏文字：深色玻璃上用白色 -->
+    <color name="nav_item_active">#3E8FF8</color>
+    <color name="nav_text">#F2FFFFFF</color>
+    <color name="nav_text_dim">#8CC9E4FF</color>
+
+    <!-- 导航栏面板：真模糊打底 + 26%/18% 的极淡底色。
+         雾面层（nav_fog）与顶部弧光（nav_highlight）**已删除** —— 它们会在顶边泛白，
+         并把下面刚糊好的内容盖成一片灰白。想加回去之前，先想清楚要不要模糊。 -->
+    <color name="nav_shell_top">#42141D2E</color>
+    <color name="nav_shell_bottom">#2E101827</color>
+    <color name="nav_stroke_top">#4D2A3A52</color>
+    <color name="nav_stroke_bottom">#261B2536</color>
+    <color name="nav_capsule_stroke">#80BBDEFB</color>
+
+    <!-- 选中胶囊本体：去掉内部白色高光，靠纯蓝渐变自己立起来，不再发白 -->
+    <color name="nav_capsule_top">#C63E8FF8</color>
+    <color name="nav_capsule_bottom">#A61E6FE0</color>
+    <color name="nav_halo">#1F2E7DF6</color>
+    <color name="nav_press">#1AFFFFFF</color>
+    <!-- 选中态文字/图标：压在蓝色胶囊上，两套主题都用白色 -->
+    <color name="nav_text_active">#FFFFFFFF</color>
+
+    <!-- 日志/代码块底色 -->
+    <color name="log_bg">#FF0C111C</color>
+
+    <!-- 窗口背景渐变（深色，与原 bg_glass_base 一致） -->
+    <color name="window_bg_start">#0B1220</color>
+    <color name="window_bg_center">#0D1626</color>
+    <color name="window_bg_end">#080D17</color>
+
+    <!-- 内容强调色 -->
+    <color name="accent_cyan">#4FC3F7</color>
+    <color name="accent_amber">#FFB74D</color>
+
+    <!-- 状态栏/导航栏系统图标：深色背景需要浅色图标 -->
+    <color name="sys_bar_light">#00000000</color>
+</resources>

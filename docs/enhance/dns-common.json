@@ -1,0 +1,23 @@
+{
+  "servers": [
+    {
+      "name": "Cloudflare",
+      "ip": "1.1.1.1",
+      "doh": "https://cloudflare-dns.com/dns-query"
+    },
+    {
+      "name": "Google",
+      "ip": "8.8.8.8",
+      "doh": "https://dns.google/dns-query"
+    },
+    {
+      "name": "阿里",
+      "ip": "223.5.5.5",
+      "doh": "https://dns.alidns.com/dns-query"
+    },
+    {
+      "name": "腾讯",
+      "ip": "119.29.29.29"
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        公共主题（浅色 / 深色共用）。
+        parent 换成 DayNight 后，系统会按 uiMode 自动在 values 与 values-night 之间
+        挑选颜色资源，本文件不需要为深色再写一份。
+
+        注意：颜色的「明暗」全部交给资源限定符，主题里不要直接写颜色字面量，
+        否则深色模式下就会出现白底白字这类看不见的冲突。
+    -->
+    <style name="Theme.Wanlou" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/brand_primary</item>
+        <item name="colorSecondary">@color/brand_secondary</item>
+        <!-- 玻璃拟态：窗口底色为静态渐变（不随滚动），
+             彩色光斑由各页首层 ParallaxBackdrop 绘制并随滚动轻微漂移 -->
+        <item name="android:windowBackground">@drawable/bg_glass_base</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+
+    <!--
+        系统栏图标明暗。
+        仅声明「随主题变化的两项」，公共项都在 Theme.Wanlou 里，避免两边写重复内容后失步。
+        values 下 = 浅色主题 → 状态栏/导航栏底色很浅，图标必须是深色。
+        values-night/themes.xml 会把这两项覆盖成 false。
+    -->
+    <style name="Base.AppTheme" parent="Theme.Wanlou">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+
+    <!--
+        应用主题。
+
+        窗口转场仍然保持关闭（@null）：targetSdk 34 起 overridePendingTransition 已失效，
+        系统默认转场会让新旧页面交叉绘制，导致上一页的悬浮导航栏「残留」在下一页上。
+        页面切换的顺滑感改由 GlassNavBar 的入场动画承担（整页淡入 + 上浮，
+        导航栏本身也参与），既没有残影，也不会出现硬切的顿感。
+    -->
+    <style name="AppTheme" parent="Base.AppTheme">
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
+    <!-- 半透明玻璃卡片样式，供 MaterialCardView 复用 -->
+    <style name="GlassCard">
+        <item name="cardBackgroundColor">@color/glass_card_start</item>
+        <item name="cardElevation">0dp</item>
+        <item name="cardCornerRadius">20dp</item>
+        <item name="strokeColor">@color/glass_stroke</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="LogText">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:lineSpacingMultiplier">1.25</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textIsSelectable">true</item>
+    </style>
+
+    <style name="SectionLabel">
+        <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+    </style>
+
+    <!-- 设置页「外观」里的单选项：左边留白小一点，点整行都能选中 -->
+    <style name="AppearanceRadio">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+</resources>

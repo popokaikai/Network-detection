@@ -1,0 +1,41 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+local.properties
+
+# AndroidIDE / Operit 工作区状态（编辑器、符号缓存、对话备份，不该进仓库）
+.acside/
+.backup/
+
+# 日志与 OS 文件
+*.log
+.DS_Store
+Thumbs.db
+
+# Android 构建产物
+captures/
+.externalNativeBuild/
+.cxx/
+*.aab
+*.apk
+output-metadata.json
+
+# IntelliJ / Android Studio
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# 签名文件：绝不上传
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Google Services（如将来接入）
+google-services.json
+
+# 性能剖析
+*.hprof

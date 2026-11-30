@@ -1,0 +1,24 @@
+{
+  "modules": [
+    {
+      "id": "dns-common",
+      "name": "常用公共 DNS",
+      "version": "1.0.0",
+      "kind": "dns",
+      "summary": "Cloudflare / Google / 阿里 / 腾讯的公共 DNS，含 DoH 地址",
+      "url": "https://raw.githubusercontent.com/你的用户名/你的仓库/main/docs/enhance/dns-common.json",
+      "sha256": "cb2fef03510bf6076fc6daa82c7dd96e0d20eb1b9f90c1831d14c4ea19c68eb6",
+      "size": 416
+    },
+    {
+      "id": "ping-common",
+      "name": "常用探测目标",
+      "version": "1.0.0",
+      "kind": "ping",
+      "summary": "五个国内外常用目标，用来对比延迟",
+      "url": "https://raw.githubusercontent.com/你的用户名/你的仓库/main/docs/enhance/ping-common.json",
+      "sha256": "be9cf09659536f5263598bb05f4c6468dc69e5a4ef5d8e1c5f2dacdf1f12ae8d",
+      "size": 376
+    }
+  ]
+}

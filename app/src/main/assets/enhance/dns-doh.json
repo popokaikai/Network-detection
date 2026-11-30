@@ -1,0 +1,36 @@
+{
+  "kind": "dns",
+  "version": "1.0.0",
+  "servers": [
+    {
+      "name": "Cloudflare DoH",
+      "ip": "cloudflare-dns.com",
+      "doh": "https://cloudflare-dns.com/dns-query"
+    },
+    {
+      "name": "Google DoH",
+      "ip": "dns.google",
+      "doh": "https://dns.google/dns-query"
+    },
+    {
+      "name": "Quad9 DoH",
+      "ip": "dns.quad9.net",
+      "doh": "https://dns.quad9.net/dns-query"
+    },
+    {
+      "name": "阿里 DoH",
+      "ip": "dns.alidns.com",
+      "doh": "https://dns.alidns.com/dns-query"
+    },
+    {
+      "name": "腾讯 DoH",
+      "ip": "doh.pub",
+      "doh": "https://doh.pub/dns-query"
+    },
+    {
+      "name": "360 DoH",
+      "ip": "doh.360.cn",
+      "doh": "https://doh.360.cn/dns-query"
+    }
+  ]
+}

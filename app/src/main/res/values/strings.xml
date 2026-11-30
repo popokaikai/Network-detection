@@ -1,0 +1,48 @@
+<resources>
+    <string name="app_name">网络诊断</string>
+
+    <!-- 设置页 -->
+    <string name="settings_entry">设置</string>
+    <string name="dev_name">ppkk</string>
+    <string name="version_label">版本：%1$s</string>
+    <string name="no_mail_client">未找到邮件客户端，请手动发送至 %1$s</string>
+
+    <!-- 法律条款 -->
+    <string name="privacy_title">隐私政策</string>
+    <string name="terms_title">用户协议</string>
+    <string name="legal_load_failed">条款内容载入失败。\n\n请尝试重新安装应用，或通过邮箱联系我们：%1$s</string>
+
+    <!-- 外观 / 深色模式 -->
+    <string name="appearance_title">外观</string>
+    <string name="theme_follow_system">跟随系统</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_dark">深色</string>
+    <string name="appearance_hint">选择「跟随系统」时，应用会随系统的深色模式自动切换。</string>
+
+    <!-- 首次进入时的深色同步提示 -->
+    <string name="dark_sync_title">已同步系统深色模式</string>
+    <string name="dark_sync_message">检测到系统已开启深色模式，本应用的外观也已自动切换为深色。\n\n如果想固定使用浅色或深色，可以前往「设置 → 外观」手动调整。</string>
+    <string name="dark_sync_go_settings">前往设置</string>
+    <string name="dark_sync_ok">知道了</string>
+
+    <!-- 更新检测 -->
+    <string name="update_button">检查更新</string>
+    <string name="update_checking_button">正在检查…</string>
+    <string name="update_retry">重试</string>
+    <string name="update_download">下载 %1$s</string>
+    <string name="update_checking">正在连接更新服务器…</string>
+    <string name="update_not_configured">还没有填更新清单地址。在上面的输入框里填一个 https 地址，点「保存地址」之后就能检查更新。</string>
+    <string name="update_latest">已是最新版本 %1$s。</string>
+    <string name="update_available">发现新版本 %1$s</string>
+    <string name="update_no_url">（暂无下载地址，请联系开发者获取）</string>
+    <string name="update_failed">检查失败：%1$s。请确认网络后再试。</string>
+    <string name="no_browser">没有可打开该链接的应用，请手动访问：%1$s</string>
+
+    <!-- 网络详情 -->
+    <string name="net_detail_entry">网络详情</string>
+    <string name="net_rate_format">↓ %1$s    ↑ %2$s</string>
+    <string name="net_traffic_format">本次开机累计：↓ %1$s    ↑ %2$s</string>
+    <string name="net_copy_done">已复制到剪贴板</string>
+    <string name="net_copy_failed">复制失败</string>
+    <string name="net_copy_not_ready">数据还在读取，请稍后再试</string>
+</resources>
