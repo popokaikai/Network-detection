@@ -57,15 +57,18 @@ push_one() {
         echo "    远端已是 $head_sha，跳过"
         return 0
     fi
-    if git push $fopt "$url" "HEAD:$branch" 2>&1 | sed 's/x-access-token:[^@]*/x-access-token:***/g; s#://[^/]*:[^@]*@#://***:***@#g'; then
-        after=$(git ls-remote --heads "$url" "refs/heads/$branch" 2>/dev/null | cut -f1)
-        if [ "$after" = "$head_sha" ]; then
-            echo "    成功，远端 $branch = $head_sha"
-            return 0
-        fi
-        echo "    推送返回成功但远端 SHA 不符（$after），检查权限" >&2
+    out=$(git push $fopt "$url" "HEAD:$branch" 2>&1)
+    code=$?
+    printf '%s\n' "$out" | sed 's/x-access-token:[^@]*/x-access-token:***/g; s#://[^/]*:[^@]*@#://***:***@#g'
+    if [ "$code" -ne 0 ]; then
         return 1
     fi
+    after=$(git ls-remote --heads "$url" "refs/heads/$branch" 2>/dev/null | cut -f1)
+    if [ "$after" = "$head_sha" ]; then
+        echo "    成功，远端 $branch = $head_sha"
+        return 0
+    fi
+    echo "    推送命令成功但远端 SHA 不符（$after），检查权限" >&2
     return 1
 }
 
